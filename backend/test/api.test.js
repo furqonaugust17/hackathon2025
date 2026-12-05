@@ -232,7 +232,7 @@ test("admin: wajib login, 2FA, CSRF; XSS di-escape; header keamanan", async (t) 
   const csrf = s.db.get("SELECT csrf FROM admin_sessions").csrf;
   const made = await s.call("/admin/tokens", { ...form({ _csrf: csrf, label: "<script>alert(1)</script>" }), headers });
   assert.ok(!made.body.includes("<script>alert"));
-  const token = /<code>([\w-]{32})<\/code>/.exec(made.body)[1];
+  const token = /<code id="token-baru">([\w-]{32})<\/code>/.exec(made.body)[1];
   assert.ok(await s.login(token));
   assert.ok(!(await s.call("/admin/tokens", { headers })).body.includes(token));
   assert.match(made.headers.get("content-security-policy"), /script-src 'self'/);
@@ -264,7 +264,7 @@ test("dashboard: aktivitas, log berlevel, saklar AI, maksimal 8 pemain, batas to
   await s.upload(cred);
   for (let i = 0; i < 5; i++) await s.answer(cred, (await s.session(cred)).question.id, "jawaban rahasia pemain");
   const activity = await get("/admin/activity");
-  for (const text of ["Upload PDF ditolak", "Pertanyaan selesai dibuat", "hasil benar", "Sidang selesai, lulus (rata-rata 90)", "5 dari 5", "<td>60</td>"]) assert.ok(activity.includes(text), text);
+  for (const text of ["Upload PDF ditolak", "Pertanyaan selesai dibuat", "hasil benar", "Sidang selesai, lulus (rata-rata 90)", "5 dari 5", 'data-label="Token AI">60</td>']) assert.ok(activity.includes(text), text);
   const logs = await get("/admin/logs?level=Peringatan");
   assert.ok(logs.includes("PDF_NO_TEXT"));
   assert.ok(!logs.includes("SESSION_DONE"));
@@ -272,7 +272,7 @@ test("dashboard: aktivitas, log berlevel, saklar AI, maksimal 8 pemain, batas to
   assert.match(await get("/admin"), /Token AI hari ini[\s\S]*60 <small>batas 200k/);
 
   assert.ok((await get("/admin?askAi=1")).includes("Yakin matikan semua?"));
-  assert.equal((await post("/admin/ai", { on: "0", back: "https://jahat.example" })).headers.get("location"), "/admin");
+  assert.equal((await post("/admin/ai", { on: "0", back: "https://jahat.example" })).headers.get("location"), "/admin?ok=aioff");
   assert.equal(s.db.setting("kill_switch"), "1");
   await post("/admin/ai", { on: "1" });
   assert.equal(s.db.setting("kill_switch"), "0");
@@ -306,4 +306,57 @@ test("database lama ditambah kolom tanpa kehilangan data", async (t) => {
   db.log("answer", null, "baru", 0, { cost: 5, step: "1 dari 5" });
   assert.deepEqual(db.all("SELECT detail, cost FROM events ORDER BY id").map((e) => [e.detail, e.cost]), [["lama", 0], ["baru", 5]]);
   db.raw.close();
+});
+
+test("keamanan dashboard: CSP ketat, tolak lintas situs, kunci 2FA, injeksi, form ulang, pesan aman", async (t) => {
+  const s = await setup(t);
+  const totp = newTotpSecret();
+  s.db.run("INSERT INTO admins(username,password,totp) VALUES(?,?,?)", "bos", await hashPassword("password-panjang-sekali"), totp);
+  const now = () => totpAt(totp, Math.floor(Date.now() / 30000));
+  const form = (o, headers = {}) => ({ method: "POST", body: new URLSearchParams(o), headers });
+  let ip = 0;
+  const login = (o, headers = {}) => s.call("/admin/login", form({ username: "bos", password: "password-panjang-sekali", code: now(), ...o }, { "x-forwarded-for": `10.1.0.${ip++}`, ...headers }));
+
+  const page = await s.call("/admin/login");
+  const csp = page.headers.get("content-security-policy");
+  assert.match(csp, /default-src 'none'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.ok(!/unsafe|https:/.test(csp), csp);
+  assert.equal(page.headers.get("x-frame-options"), "DENY");
+  assert.equal(page.headers.get("cache-control"), "no-store");
+  assert.ok(!/fonts\.googleapis| style=|<script>/.test(page.body));
+
+  for (const username of ["' OR 1=1 --", "bos'--"]) assert.equal((await login({ username })).status, 401);
+  assert.equal((await login({}, { "sec-fetch-site": "cross-site" })).status, 403);
+  assert.equal((await login({ password: "x".repeat(10000) })).status, 413);
+  assert.ok(!(await login({ username: '"><script>alert(1)</script>' })).body.includes("<script>alert"));
+
+  const ok = await login({});
+  const headers = { cookie: ok.headers.get("set-cookie").split(";")[0] };
+  const csrf = s.db.get("SELECT csrf FROM admin_sessions").csrf;
+  const post = (path, data = {}, extra = {}) => s.call(path, form({ _csrf: csrf, ...data }, { ...headers, ...extra }));
+  assert.equal((await post("/admin/revoke-all", {}, { "sec-fetch-site": "same-site" })).status, 403);
+  assert.equal((await post("/admin/revoke-all", { _csrf: "salah" })).status, 403);
+  assert.equal((await post("/admin/tidak-ada")).status, 404);
+
+  assert.equal((await post("/admin/tokens", { label: "Ani", once: "abc" })).status, 200);
+  assert.equal((await post("/admin/tokens", { label: "Ani", once: "abc" })).status, 409);
+  assert.equal(s.db.get("SELECT COUNT(*) n FROM tokens").n, 1);
+  const refilled = await post("/admin/tokens", { label: "", instagram: "@tetap" });
+  assert.ok(refilled.body.includes('value="@tetap"'));
+
+  const get = async (path) => (await s.call(path, { headers })).body;
+  assert.ok((await get("/admin/tokens?wipe=1")).includes("Hapus pemain Ani?"));
+  assert.equal(s.db.get("SELECT COUNT(*) n FROM tokens").n, 1); // GET tidak mengubah apa pun
+  for (const q of ["ok=%3Cscript%3E", "ok=__proto__", "ok=constructor", "level=%27%20OR%201=1", "ask[]=1"]) {
+    const r = await s.call(`/admin/logs?${q}`, { headers });
+    assert.equal(r.status, 200, q);
+    assert.ok(!r.body.includes('class="flash') && !r.body.includes("<script>"), q);
+  }
+  assert.equal((await post("/admin/settings", { daily_tokens: "1e9" })).headers.get("location"), "/admin?ok=badlimit");
+
+  // password bocor: kode 2FA ditebak dari banyak IP, akun terkunci walau kode kemudian benar
+  s.db.run("UPDATE admins SET totp_step=0");
+  for (let i = 0; i < 5; i++) assert.equal((await login({ code: "abcdef" })).status, 401);
+  assert.equal((await login({})).status, 401);
 });

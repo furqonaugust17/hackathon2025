@@ -1,4 +1,4 @@
-// Server-rendered dashboard following docs/design/admin-panel.dc.html. No JavaScript: confirmations are a second click.
+// Server-rendered dashboard following docs/design/admin-panel.dc.html. Works without JavaScript; admin-ui.js only adds comfort.
 import express from "express";
 import { DAY, HOUR, MINUTE, LIMITS, TZ_MS, dayStart } from "./config.js";
 import { dailyUsage } from "./llm.js";
@@ -25,37 +25,65 @@ const marks = (list) => list.map(() => "?").join(",");
 const TABS = [["/admin", "Ringkasan"], ["/admin/tokens", "Token pemain"], ["/admin/activity", "Aktivitas"], ["/admin/logs", "Log dan error"]];
 
 const document = (title, body) => `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} - Panel admin</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap"><link rel="stylesheet" href="/admin.css"></head><body>${body}</body></html>`;
+<link rel="stylesheet" href="/admin.css"><script src="/admin-ui.js" defer></script></head><body>${body}</body></html>`;
 
-const loginPage = (msg = "") => document("Login", `<main class="login"><form class="card stack" method="post" action="/admin/login">
-<h1>Sidang Skripsi</h1><div class="muted">Panel admin</div><p class="error" role="alert">${esc(msg)}</p>
-<label class="field">Nama pengguna<input name="username" autocomplete="username" required></label>
-<label class="field">Password<input name="password" type="password" autocomplete="current-password" required></label>
-<label class="field">Kode 2FA<input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
+const loginPage = (msg = "", username = "") => document("Login", `<main class="login"><form class="card stack" method="post" action="/admin/login">
+<h1>Sidang Skripsi</h1><div class="muted">Panel admin</div>${msg ? `<p class="flash bad" role="alert">${esc(msg)}</p>` : ""}
+<label class="field">Nama pengguna<input name="username" autocomplete="username" value="${esc(username)}" required${username ? "" : " autofocus"}></label>
+<label class="field">Password<input name="password" type="password" autocomplete="current-password" required${username ? " autofocus" : ""}></label>
+<label class="field">Kode 2FA<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" aria-describedby="code-help" required><small id="code-help" class="muted">6 angka dari aplikasi authenticator.</small></label>
 <button class="primary">Masuk</button></form></main>`);
 
-const table = (heads, rows, empty) => `<div class="card scroll"><table><thead><tr>${heads.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${
-  rows.length ? rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${heads.length}" class="muted">${empty}</td></tr>`}</tbody></table></div>`;
+const messagePage = (title, text) => document(title, `<main class="login"><div class="card stack"><h1>${title}</h1><p>${text}</p><a class="button primary" href="/admin">Ke dashboard</a></div></main>`);
+
+const table = (heads, rows, empty) => `<div class="card scroll"><table><thead><tr>${heads.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${
+  rows.length ? rows.map((r) => `<tr>${r.map((c, i) => `<td data-label="${heads[i]}">${c}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${heads.length}" class="muted empty">${empty}</td></tr>`}</tbody></table></div>`;
+
+// only these keys can be shown after a redirect, so a crafted link cannot put its own text on the page
+const FLASH = {
+  revoked: ["good", "Token dicabut."], deleted: ["good", "Pemain dan datanya dihapus."], all: ["good", "Semua token dicabut."],
+  aion: ["good", "AI dinyalakan."], aioff: ["good", "AI dimatikan."], limit: ["good", "Batas harian disimpan."],
+  badlimit: ["bad", "Batas harus angka bulat 0 sampai 100.000.000. Tidak ada yang diubah."],
+};
+
+// a bar drawn with SVG attributes: the admin CSP allows no inline style
+const bar = (cls, w, h, rw, rh) => `<svg class="${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="${h - rh}" width="${rw}" height="${rh}" rx="3"/></svg>`;
 
 export function adminRouter({ db, cfg }) {
   const router = express.Router();
   const attempts = limiter(10, 15 * MINUTE);
   const cookie = { httpOnly: true, sameSite: "strict", secure: cfg.production, path: "/admin" };
   const dummy = hashPassword(randomSecret());
+  // wrong 2FA codes after a correct password: lock the account, whatever IP they come from
+  const codeFails = limiter(5, 15 * MINUTE);
+  const madeForms = new Set();
+  let verifying = 0;
   router.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
+  // browsers say where a form was sent from; refuse other sites even before the CSRF check
+  router.use((req, res, next) => (req.method !== "GET" && !["same-origin", "none", undefined].includes(req.headers["sec-fetch-site"])
+    ? res.status(403).send(messagePage("Ditolak", "Permintaan datang dari situs lain.")) : next()));
   router.use(express.urlencoded({ extended: false, limit: "4kb" }));
 
   router.get("/login", (_req, res) => res.send(loginPage()));
   router.post("/login", async (req, res) => {
     if (!attempts.hit(req.ip)) return res.status(429).send(loginPage("Terlalu banyak percobaan. Tunggu 15 menit."));
+    // each argon2id check costs 19 MB: cap how many run at once
+    if (verifying >= 4) return res.status(429).send(loginPage("Server sibuk. Coba lagi sebentar."));
     const { username, password, code } = req.body ?? {};
-    const a = db.get("SELECT * FROM admins WHERE username=?", String(username ?? ""));
-    const passOk = await verifyPassword(String(password ?? ""), a?.password ?? (await dummy));
-    const step = a && passOk ? verifyTotp(a.totp, String(code ?? ""), a.totp_step) : null;
+    const name = String(username ?? "").slice(0, 60);
+    const a = db.get("SELECT * FROM admins WHERE username=?", name);
+    let passOk;
+    verifying++;
+    try { passOk = await verifyPassword(String(password ?? "").slice(0, 200), a?.password ?? (await dummy)); }
+    finally { verifying--; }
+    const locked = a && passOk && codeFails.blocked(a.id);
+    const step = a && passOk && !locked ? verifyTotp(a.totp, String(code ?? ""), a.totp_step) : null;
     // the conditional update makes a code single-use even under parallel requests
     if (!step || !db.run("UPDATE admins SET totp_step=? WHERE id=? AND totp_step<?", step, a.id, step).changes) {
-      db.log("admin_login_fail", null, "Login admin gagal");
-      return res.status(401).send(loginPage("Login gagal."));
+      if (a && passOk) codeFails.hit(a.id);
+      db.log("admin_login_fail", null, a && passOk ? "Password benar tetapi kode 2FA salah atau akun terkunci" : "Login admin gagal");
+      // same message for every cause, so nothing reveals which part was right
+      return res.status(401).send(loginPage("Login gagal. Periksa nama, password, dan kode 2FA terbaru.", name));
     }
     const sid = randomSecret();
     db.run("INSERT INTO admin_sessions VALUES(?,?,?,?)", sha256(sid), a.id, randomSecret(), Date.now() + 2 * HOUR);
@@ -67,8 +95,8 @@ export function adminRouter({ db, cfg }) {
   router.use((req, res, next) => {
     const sid = cookies(req).asid;
     const s = sid && db.get("SELECT s.*, a.username FROM admin_sessions s JOIN admins a ON a.id=s.admin_id WHERE s.hash=? AND s.expires>?", sha256(sid), Date.now());
-    if (!s) return req.method === "GET" ? res.redirect(303, "/admin/login") : res.status(401).send("Belum login");
-    if (req.method !== "GET" && !safeEqual(req.body?._csrf ?? "", s.csrf)) return res.status(403).send("CSRF ditolak");
+    if (!s) return req.method === "GET" ? res.redirect(303, "/admin/login") : res.status(401).send(loginPage("Sesi berakhir. Masuk lagi, lalu ulangi tindakan Anda."));
+    if (req.method !== "GET" && !safeEqual(req.body?._csrf ?? "", s.csrf)) return res.status(403).send(messagePage("Formulir kedaluwarsa", "Tidak ada yang diubah. Buka ulang halaman, lalu coba lagi."));
     req.admin = s;
     next();
   });
@@ -78,18 +106,25 @@ export function adminRouter({ db, cfg }) {
   // only the dashboard's own pages are accepted as a place to return to
   const back = (req) => (TABS.some(([href]) => href === req.body.back) ? req.body.back : "/admin");
 
+  // S-25 plus UX: risky actions need a second, clearly worded step with a way out
+  const confirmBox = (req, { title, text, action, button, cancel, fields = "" }) => `<section class="confirm" aria-labelledby="confirm-title"><h2 id="confirm-title">${title}</h2><p>${text}</p>
+<div class="row">${form(req, action, `${fields}<button class="danger solid">${button}</button>`)}<a class="button" href="${cancel}" autofocus>Batal</a></div></section>`;
+
   function layout(req, path, body) {
     const [, title] = TABS.find(([href]) => href === path);
     const { killed } = dailyUsage(db);
     const toggle = killed
       ? form(req, "/admin/ai", `<input type="hidden" name="back" value="${path}"><input type="hidden" name="on" value="1"><button class="danger">Nyalakan AI</button>`)
-      : req.query.askAi
-        ? form(req, "/admin/ai", `<input type="hidden" name="back" value="${path}"><input type="hidden" name="on" value="0"><button class="danger solid">Yakin matikan semua?</button>`)
-        : `<a class="button danger" href="${path}?askAi=1">Matikan AI</a>`;
-    return document(title, `<div class="shell"><nav aria-label="Menu admin"><div class="brand">Sidang Skripsi</div><div class="sub">Panel admin</div>
-${TABS.map(([href, name]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${name}</a>`).join("")}
+      : `<a class="button danger" href="${path}?askAi=1">Matikan AI</a>`;
+    const ask = !killed && req.query.askAi ? confirmBox(req, {
+      title: "Matikan AI untuk semua pemain?", text: "Tidak ada soal yang bisa dibuat atau dinilai sampai AI dinyalakan lagi.",
+      action: "/admin/ai", fields: `<input type="hidden" name="back" value="${path}"><input type="hidden" name="on" value="0">`, button: "Yakin matikan semua?", cancel: path }) : "";
+    const [look, message] = (Object.hasOwn(FLASH, req.query.ok) && FLASH[req.query.ok]) || [];
+    return document(title, `<a class="skip" href="#isi">Lewati menu</a><div class="shell"><nav aria-label="Menu admin"><div class="brand">Sidang Skripsi</div><div class="sub">Panel admin</div>
+<div class="tabs">${TABS.map(([href, name]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</div>
 <div class="who">Masuk sebagai ${esc(req.admin.username)}${form(req, "/admin/logout", "<button>Keluar</button>")}</div></nav>
-<main><header><h1>${title}</h1><div class="row"><span class="pill ${killed ? "bad" : "good"}">${killed ? "AI dimatikan" : "AI menyala"}</span>${toggle}</div></header>${body}</main></div>`);
+<main id="isi" tabindex="-1"><header><h1>${title}</h1><div class="row"><span class="pill ${killed ? "bad" : "good"}">${killed ? "AI dimatikan" : "AI menyala"}</span>${toggle}</div></header>
+${message ? `<div class="flash ${look}" role="status">${message}</div>` : ""}${ask}${body}</main></div>`);
   }
 
   const activeTokens = () => db.all("SELECT * FROM tokens WHERE revoked=0 AND expires>?", Date.now());
@@ -125,43 +160,53 @@ ${TABS.map(([href, name]) => `<a href="${href}"${href === path ? ' aria-current=
     res.send(layout(req, "/admin", `<div class="grid">
 ${stat("Token aktif", `${playing().length} <small>dari ${LIMITS.maxPlayers}</small>`)}
 ${stat("Sesi terpakai", `${sum("used")} <small>dari ${sum("quota")}</small>`)}
-${stat("Token AI hari ini", `${short(u.aiTokens)} <small>batas ${short(u.limit)}</small>`, `<div class="meter" role="img" aria-label="${percent} persen dari batas harian"><div style="width:${percent}%"></div></div>`)}
+${stat("Token AI hari ini", `${short(u.aiTokens)} <small>batas ${short(u.limit)}</small>`, `<div role="img" aria-label="${percent} persen dari batas harian">${bar("meter", 100, 8, percent, 8)}</div>`)}
 ${stat("Error 24 jam", `<span class="${errorCount ? "error" : ""}">${errorCount}</span>`, `<a href="/admin/logs?level=Error">Lihat log error</a>`)}
 </div><div class="row stretch">
-<section class="card wide"><h2>Pemakaian token AI, 7 hari</h2><div class="chart">${days.map((d) => `<div><span>${short(d.n)}</span><div class="bar" style="height:${Math.round((d.n / top) * 126)}px"></div><span>${d.name}</span></div>`).join("")}</div></section>
+<section class="card wide"><h2>Pemakaian token AI, 7 hari</h2><div class="chart">${days.map((d) => `<div><span>${short(d.n)}</span><svg class="bar" width="44" height="${Math.round((d.n / top) * 126)}" aria-hidden="true"><rect width="100%" height="100%" rx="4"/></svg><span>${d.name}</span></div>`).join("")}</div></section>
 <section class="card side"><h2>Perlu perhatian</h2>${attention(u)}</section></div>
-<section class="card"><h2>Batas harian</h2>${form(req, "/admin/settings", `<label class="field">Batas token AI per hari (reset 00.00 WIB)<input name="daily_tokens" type="number" min="0" max="100000000" value="${u.limit}" required></label><button class="primary">Simpan</button>`, 'class="row end"')}
+<section class="card"><h2>Batas harian</h2>${form(req, "/admin/settings", `<label class="field">Batas token AI per hari (reset 00.00 WIB)<input name="daily_tokens" type="number" inputmode="numeric" min="0" max="100000000" value="${u.limit}" required></label><button class="primary">Simpan</button>`, 'class="row end"')}
 <div class="muted">Panggilan AI hari ini: ${u.calls} dari ${LIMITS.dailyLlmCalls} (pengaman bila penyedia tidak melaporkan token).</div></section>`));
   });
 
-  function tokensPage(req, { token = "", error = "" } = {}) {
+  function tokensPage(req, { token = "", error = "", label = "", instagram = "" } = {}) {
     const now = Date.now();
-    const rows = db.all("SELECT * FROM tokens ORDER BY id DESC").map((t) => {
+    const all = db.all("SELECT * FROM tokens ORDER BY id DESC");
+    const rows = all.map((t) => {
       const [status, look] = t.revoked ? ["Dicabut", "bad"] : t.expires < now ? ["Kedaluwarsa", "off"] : t.used >= t.quota ? ["Kuota habis", "off"] : ["Aktif", "good"];
-      const confirm = (kind, label, action) => req.query[kind] === String(t.id)
-        ? form(req, `/admin/tokens/${t.id}/${action}`, `<button class="danger solid">Yakin ${label.toLowerCase()}?</button>`)
-        : `<a class="button" href="/admin/tokens?${kind}=${t.id}">${label}</a>`;
+      const link = (kind, text) => `<a class="button" href="/admin/tokens?${kind}=${t.id}" aria-label="${text} ${esc(t.label)}">${text}</a>`;
       return [`<strong>${esc(t.label)}</strong>`, esc(t.instagram) || "-", `${t.quota - t.used} dari ${t.quota}`, `${day(t.expires)} ${clock(t.expires)}`, `<span class="pill ${look}">${status}</span>`,
-        `<div class="row">${t.revoked ? `<button disabled>Dicabut</button>` : confirm("ask", "Cabut", "revoke")}${confirm("wipe", "Hapus pemain", "delete")}</div>`];
+        `<div class="row">${t.revoked ? "" : link("ask", "Cabut")}${link("wipe", "Hapus pemain")}</div>`];
     });
-    return layout(req, "/admin/tokens", `<section class="card">${form(req, "/admin/tokens", `
-<label class="field">Nama pemain<input name="label" maxlength="60" required></label>
-<label class="field">Akun Instagram (opsional)<input name="instagram" maxlength="60"></label>
-<button class="primary">Buat token (${LIMITS.sessionsPerToken} sesi, ${LIMITS.tokenDays} hari)</button>`, 'class="row end"')}<div class="error" role="status">${esc(error)}</div></section>
-${token ? `<div class="fresh" role="status"><div>Salin sekarang, token hanya ditampilkan sekali.<br><code>${token}</code></div><a class="button" href="/admin/tokens">Sudah saya salin</a></div>` : ""}
-${table(["Pemain", "Instagram", "Sisa sesi", "Berlaku sampai", "Status", "Aksi"], rows, "Belum ada token.")}
-<section class="card">${form(req, "/admin/revoke-all", `<label><input type="checkbox" required> Saya yakin ingin mencabut semua token</label><button class="danger">Cabut semua token</button>`, 'class="row"')}</section>`);
+    const pick = (kind) => all.find((t) => String(t.id) === req.query[kind]);
+    const revoking = pick("ask"), wiping = pick("wipe"), cancel = "/admin/tokens";
+    const ask = revoking ? confirmBox(req, { title: `Cabut token ${esc(revoking.label)}?`, text: "Pemain langsung tidak bisa masuk. Tindakan ini tidak bisa dibatalkan.", action: `/admin/tokens/${revoking.id}/revoke`, button: "Ya, cabut token", cancel })
+      : wiping ? confirmBox(req, { title: `Hapus pemain ${esc(wiping.label)}?`, text: "Token, nama, Instagram, sidang, dokumen, jawaban, dan riwayatnya dihapus permanen.", action: `/admin/tokens/${wiping.id}/delete`, button: "Ya, hapus pemain", cancel })
+      : req.query.askAll ? confirmBox(req, { title: "Cabut semua token?", text: `${all.filter((t) => !t.revoked).length} token akan mati sekaligus. Dipakai saat keadaan darurat.`, action: "/admin/revoke-all", button: "Ya, cabut semua", cancel }) : "";
+    return layout(req, "/admin/tokens", `${ask}${token ? `<div class="fresh" role="status"><div>Salin sekarang, token hanya ditampilkan sekali.<br><code id="token-baru">${token}</code></div><div class="row"><button type="button" class="primary" data-copy="token-baru" hidden>Salin token</button><a class="button" href="${cancel}">Sudah saya salin</a></div></div>` : ""}
+<section class="card">${form(req, "/admin/tokens", `<input type="hidden" name="once" value="${randomSecret(9)}">
+<label class="field">Nama pemain<input name="label" maxlength="60" value="${esc(label)}" autocomplete="off" required${error ? ' aria-invalid="true" aria-describedby="galat"' : ""}></label>
+<label class="field">Akun Instagram (opsional)<input name="instagram" maxlength="60" value="${esc(instagram)}" autocomplete="off"></label>
+<button class="primary">Buat token (${LIMITS.sessionsPerToken} sesi, ${LIMITS.tokenDays} hari)</button>`, 'class="row end"')}${error ? `<p id="galat" class="error" role="alert">${esc(error)}</p>` : ""}</section>
+${table(["Pemain", "Instagram", "Sisa sesi", "Berlaku sampai", "Status", "Aksi"], rows, "Belum ada pemain. Isi nama di atas, lalu buat token pertama.")}
+${all.some((t) => !t.revoked) ? `<div class="row"><a class="button danger" href="${cancel}?askAll=1">Cabut semua token</a></div>` : ""}`);
   }
 
   router.get("/tokens", (req, res) => res.send(tokensPage(req)));
 
   router.post("/tokens", (req, res) => {
     const label = String(req.body.label ?? "").trim().slice(0, 60);
-    if (!label) return res.status(400).send(tokensPage(req, { error: "Isi nama pemain dulu." }));
-    if (playing().length >= LIMITS.maxPlayers) return res.status(409).send(tokensPage(req, { error: `Sudah ${LIMITS.maxPlayers} pemain aktif.` }));
+    const instagram = String(req.body.instagram ?? "").trim().slice(0, 60);
+    const once = String(req.body.once ?? "");
+    const refuse = (status, error) => res.status(status).send(tokensPage(req, { error, label, instagram }));
+    // reloading the result page would resend the form and silently make a second token
+    if (once && madeForms.has(once)) return refuse(409, "Formulir ini sudah dipakai. Kalau token tadi belum disalin, hapus pemainnya lalu buat lagi.");
+    if (!label) return refuse(400, "Isi nama pemain dulu.");
+    if (playing().length >= LIMITS.maxPlayers) return refuse(409, `Sudah ${LIMITS.maxPlayers} pemain aktif. Cabut atau hapus salah satu dulu.`);
     const token = randomSecret(24); // S-06: 192 bit, shown once, stored hashed
     const { lastInsertRowid } = db.run("INSERT INTO tokens(hash,label,instagram,quota,created,expires) VALUES(?,?,?,?,?,?)",
-      sha256(token), label, String(req.body.instagram ?? "").trim().slice(0, 60), LIMITS.sessionsPerToken, Date.now(), Date.now() + LIMITS.tokenDays * DAY);
+      sha256(token), label, instagram, LIMITS.sessionsPerToken, Date.now(), Date.now() + LIMITS.tokenDays * DAY);
+    if (once) madeForms.add(once);
     act(req, "buat token", Number(lastInsertRowid));
     res.send(tokensPage(req, { token }));
   });
@@ -188,29 +233,35 @@ ${table(["Pemain", "Instagram", "Sisa sesi", "Berlaku sampai", "Status", "Aksi"]
     db.run(`UPDATE tokens SET revoked=1 WHERE ${where}`, ...args);
     db.run(`DELETE FROM credentials WHERE token_id IN (SELECT id FROM tokens WHERE ${where})`, ...args);
   }
-  const done = (res) => res.redirect(303, "/admin/tokens");
-  router.post("/tokens/:id/revoke", (req, res) => { revoke("id=?", Number(req.params.id)); act(req, "cabut token", Number(req.params.id)); done(res); });
-  router.post("/tokens/:id/delete", (req, res) => { deletePlayer(db, Number(req.params.id)); act(req, "hapus pemain"); done(res); });
-  router.post("/revoke-all", (req, res) => { revoke("1=1"); act(req, "cabut semua token"); done(res); });
+  const done = (res, flash) => res.redirect(303, `/admin/tokens?ok=${flash}`);
+  router.post("/tokens/:id/revoke", (req, res) => { revoke("id=?", Number(req.params.id)); act(req, "cabut token", Number(req.params.id)); done(res, "revoked"); });
+  router.post("/tokens/:id/delete", (req, res) => { deletePlayer(db, Number(req.params.id)); act(req, "hapus pemain"); done(res, "deleted"); });
+  router.post("/revoke-all", (req, res) => { revoke("1=1"); act(req, "cabut semua token"); done(res, "all"); });
   router.post("/ai", (req, res) => {
     const on = req.body.on === "1";
     db.setSetting("kill_switch", on ? "0" : "1");
     act(req, on ? "AI dinyalakan" : "AI dimatikan");
-    res.redirect(303, back(req));
+    res.redirect(303, `${back(req)}?ok=${on ? "aion" : "aioff"}`);
   });
   router.post("/settings", (req, res) => {
-    const limit = Number(req.body.daily_tokens);
-    if (req.body.daily_tokens && Number.isInteger(limit) && limit >= 0 && limit <= 100_000_000) {
-      db.setSetting("daily_tokens", limit);
-      act(req, `batas token AI harian ${limit}`);
+    const text = String(req.body.daily_tokens ?? "");
+    const ok = /^\d{1,9}$/.test(text) && Number(text) <= 100_000_000;
+    if (ok) {
+      db.setSetting("daily_tokens", Number(text));
+      act(req, `batas token AI harian ${Number(text)}`);
     }
-    res.redirect(303, "/admin");
+    res.redirect(303, `/admin?ok=${ok ? "limit" : "badlimit"}`);
   });
   router.post("/logout", (req, res) => {
     db.run("DELETE FROM admin_sessions WHERE hash=?", req.admin.hash);
     res.clearCookie("asid", cookie).redirect(303, "/admin/login");
   });
 
-  router.use((err, _req, res, _next) => { db.log("SERVER_ERROR", null, `admin ${err.name}`); res.status(500).send("Kesalahan server"); });
+  router.use((_req, res) => res.status(404).send(messagePage("Halaman tidak ada", "Alamat itu tidak dikenal.")));
+  router.use((err, _req, res, _next) => {
+    const bad = err.status >= 400 && err.status < 500;
+    if (!bad) db.log("SERVER_ERROR", null, `admin ${err.name}`);
+    res.status(bad ? err.status : 500).send(messagePage("Gagal", bad ? "Permintaan tidak valid." : "Terjadi kesalahan di server. Cek halaman log."));
+  });
   return router;
 }
