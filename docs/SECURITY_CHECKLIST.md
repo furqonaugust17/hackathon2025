@@ -1,7 +1,7 @@
 # Security checklist
 
 Status: ✅ diuji · 🟡 sebagian · ⬜ belum (butuh tindakan pemilik).
-"Uji" merujuk ke `backend/test/api.test.js` (`npm test`, 20 lulus, 5 Desember 2026, LLM palsu).
+"Uji" merujuk ke `backend/test/api.test.js` (`npm test`, 21 lulus, 5 Desember 2026, LLM palsu).
 Checklist ini mengurangi risiko, tidak menjamin tidak ada celah.
 
 | ID | Status | Bukti / sisa pekerjaan |
@@ -45,3 +45,29 @@ Checklist ini mengurangi risiko, tidak menjamin tidak ada celah.
 | S-37 | ⬜ | Keystore belum dibuat |
 | S-38 | ⬜ | APK belum dibangun |
 | S-39 | ⬜ | Belum ada rilis |
+
+## Audit dashboard admin (5 Desember 2026)
+
+Dilakukan sendiri oleh pembuat kode, **bukan** peninjauan independen atau uji penetrasi.
+
+| Serangan | Perlindungan | Diuji |
+|---|---|---|
+| Tebak password / token admin | argon2id, 10 percobaan per 15 menit per IP, maksimal 4 pemeriksaan bersamaan | sebagian |
+| Password bocor, tebak kode 2FA dari banyak IP | akun terkunci 15 menit setelah 5 kode salah | ya |
+| Putar ulang kode 2FA | sekali pakai | ya |
+| CSRF | token per sesi, `SameSite=Strict`, `Sec-Fetch-Site` | ya |
+| XSS | semua data di-escape; CSP `default-src 'none'` tanpa inline dan tanpa origin luar | ya |
+| Clickjacking | `frame-ancestors 'none'`, `X-Frame-Options: DENY` | ya |
+| SQL injection | query berparameter | ya (login, filter) |
+| Pesan lewat tautan palsu | hanya kode pesan terdaftar | ya |
+| Token ganda karena muat ulang / klik dua kali | kode formulir sekali pakai | ya |
+| Body raksasa | batas 4 KB | ya |
+
+### Risiko tersisa
+
+- Dashboard satu origin dengan game web, yang butuh CSP longgar di `/game`. Celah XSS di build game bisa memakai sesi admin di browser yang sama. Pakai browser/profil terpisah untuk admin atau keluar setelah selesai; pemisahan subdomain adalah perbaikan sebenarnya.
+- Secret 2FA tersimpan terbaca di database dan backup.
+- Rate limit dan kunci akun disimpan di memori: hilang saat restart.
+- Rate limit per IP bergantung pada `TRUST_PROXY` yang benar.
+- Tidak ada perlindungan DDoS di aplikasi; andalkan hosting.
+- Siapa pun yang menguasai server atau akun hosting menguasai semuanya (S-32: 2FA).

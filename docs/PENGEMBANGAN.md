@@ -7,7 +7,7 @@ cd backend
 npm ci
 cp .env.example .env     # isi LLM_BASE_URL, LLM_API_KEY, LLM_MODEL
 npm start                # http://localhost:3000
-npm test                 # 20 uji, LLM dipalsukan
+npm test                 # 21 uji, LLM dipalsukan
 npm run create-admin -- nama
 ```
 
