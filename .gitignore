@@ -1,0 +1,17 @@
+# S-01: rahasia, data pemain, artefak
+.env
+.env.*
+!.env.example
+node_modules/
+uploads/
+data/
+backups/
+*.db
+*.db-wal
+*.db-shm
+*.keystore
+*.jks
+output_node.txt
+pertanyaan.json
+*.pdf
+backend/public/game/
