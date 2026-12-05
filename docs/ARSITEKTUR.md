@@ -35,7 +35,7 @@ Prinsip: **client tidak dipercaya**. Token, kuota, timer, skor, dan kunci jawaba
 | `credentials`, `tickets`, `admin_sessions` | hash kredensial berumur pendek | 24 jam / 10 menit / 2 jam |
 | `sessions` | status sidang, rata-rata, lulus | selama layanan |
 | `documents`, `questions`, `answers` | teks PDF, soal, jawaban | 24 jam sejak sidang dibuat |
-| `events` | login, error, pemakaian AI | 30 hari |
+| `events` | aktivitas, log, pemakaian AI (kolom `cost` dan `step` ditambahkan otomatis ke database lama) | 30 hari |
 | `admins`, `settings` | akun admin, kill switch, batas harian | permanen |
 
 ## Alur sidang

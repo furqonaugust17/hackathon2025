@@ -48,12 +48,12 @@ function questionSchema(chunks) {
   return z.object({ questions: z.array(question).length(LIMITS.questions) });
 }
 
-export async function generateQuestions(ask, tokenId, chunks) {
+export async function generateQuestions(ask, tokenId, chunks, meter) {
   const f = fence({ dokumen: sample(chunks).map((c) => `[chunk ${c.id}]\n${c.text}`).join("\n\n") });
   const system = `Kamu dosen penguji sidang. Dari dokumen akademik (skripsi, proposal, atau laporan penelitian) buat tepat ${LIMITS.questions} pertanyaan lisan terbuka dalam Bahasa Indonesia, menyebar dari awal sampai akhir dokumen.
 ${f.rule}
 Balas HANYA JSON: {"questions":[{"question":"maks 300 karakter","referenceAnswer":"maks 800 karakter","keyPoints":["1-6 poin"],"chunkIds":[nomor chunk],"evidence":"kutipan PERSIS (20-400 karakter) dari salah satu chunkIds"}]}`;
-  return (await ask({ tokenId, system, user: f.wrap, schema: questionSchema(chunks), timeout: 100_000 })).questions;
+  return (await ask({ tokenId, system, user: f.wrap, schema: questionSchema(chunks), timeout: 100_000, meter })).questions;
 }
 
 const line = (who, fallback) => z.object({
@@ -72,7 +72,7 @@ const gradeSchema = z.object({
 
 export const verdict = (score) => (score >= LIMITS.correct ? "benar" : score >= LIMITS.partial ? "sebagian" : "salah");
 
-export async function gradeAnswer(ask, tokenId, q, chunks, answer) {
+export async function gradeAnswer(ask, tokenId, q, chunks, answer, meter) {
   const f = fence({
     pertanyaan: q.question, jawaban_acuan: q.referenceAnswer, poin_kunci: q.keyPoints.join("\n"),
     kutipan_dokumen: q.chunkIds.map((i) => chunks[i]).join("\n\n"), jawaban_mahasiswa: answer,
@@ -84,6 +84,6 @@ Pose yang boleh:
 ${poses}
 ${f.rule}
 Balas HANYA JSON: {"score":0,"dosen":[{"who":"dosen1","pose":"datar","text":"..."}],"mahasiswa":{"pose":"santai","text":"..."}}`;
-  const r = await ask({ tokenId, system, user: f.wrap, schema: gradeSchema, timeout: 40_000 });
+  const r = await ask({ tokenId, system, user: f.wrap, schema: gradeSchema, timeout: 40_000, meter });
   return { ...r, verdict: verdict(r.score) };
 }

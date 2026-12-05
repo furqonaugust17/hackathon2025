@@ -35,7 +35,8 @@ Sesuai aturan rencana, fase baru "selesai" bila item S-nya sudah diuji.
 - "Maks 2 coba ulang" = per soal, jika belum benar (total 3 percobaan), skor terbaik dipakai.
 - Kegagalan AI saat menilai tidak mengurangi percobaan dan mereset timer.
 - Gagal membuat soal: maksimal 5 per token per 24 jam.
-- Batas harian bawaan 300 panggilan AI.
+- Batas harian bawaan 200.000 token AI (pengaman 300 panggilan).
+- Dashboard mengikuti desain; "Hapus data", "Cabut semua", pengaturan batas, dan login 2FA dipertahankan walau tidak ada di desain.
 - Tambahan di luar daftar tabel: `credentials`, `tickets`, `admin_sessions`, `settings`.
 - Tambahan fitur: tombol "Batalkan sidang" dan "Hapus data" (dashboard).
 

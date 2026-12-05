@@ -1,7 +1,7 @@
 # Langkah insiden
 
-1. **Matikan AI:** dashboard → centang Kill switch → Simpan.
-2. **Cabut semua token:** dashboard → Cabut SEMUA token.
+1. **Matikan AI:** dashboard → **Matikan AI** → **Yakin matikan semua?**
+2. **Cabut semua token:** halaman Token pemain → centang konfirmasi → **Cabut semua token**.
 3. **Ganti key:** API key provider LLM, API key dan password 9router, `JWT_SECRET`. Reset admin dengan `create-admin`.
 4. **Hapus sesi admin:** `create-admin` ulang menghapus sesi akun itu.
 5. **Periksa log:** tabel error/aktivitas di dashboard, log platform, tagihan provider.

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Panel admin Sidang Skripsi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#2440b3}a:hover{color:#162a7a}
+button,input,select{font:inherit}
+button{cursor:pointer}
+th,td{text-align:left;padding:14px 12px;border-bottom:1px solid #e3e7ef;white-space:nowrap}
+th{font-size:12px;font-weight:600;color:#4a5468}
+table{width:100%;border-collapse:collapse}
+</style>
+</helmet>
+<div style="min-height: 980px; display: flex; flex-wrap: wrap; background: #f3f5f9; color: #151b2c; font-family: Inter, system-ui, sans-serif; font-size: 14px">
+<nav aria-label="Menu admin" style="flex: 1 0 232px; max-width: 100%; box-sizing: border-box; background: #121a33; color: #ffffff; padding: 28px 16px; display: flex; flex-direction: column; gap: 6px">
+  <div style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700; padding: 0 12px">Sidang Skripsi</div>
+  <div style="color: #b7c0dc; padding: 0 12px 20px">Panel admin</div>
+  <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
+    <button type="button" onClick="{{ t.go }}" aria-current="{{ t.current }}" style="min-height: 44px; border: 0; border-radius: 10px; text-align: left; padding: 0 12px; font-weight: 500; background: {{ t.bg }}; color: {{ t.fg }}">{{ t.label }}</button>
+  </sc-for>
+  <div style="margin-top: 24px; padding: 12px; border: 1px solid #3a4568; border-radius: 10px; color: #d5dbee; line-height: 1.5">Semua angka dan nama di desain ini adalah data contoh.</div>
+</nav>
+
+<main style="flex: 999 1 640px; min-width: 0; box-sizing: border-box; padding: 28px 32px; display: flex; flex-direction: column; gap: 20px">
+  <header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px">
+    <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 30px">{{ heading }}</h1>
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+      <span style="padding: 8px 12px; border-radius: 999px; font-weight: 600; background: {{ aiBg }}; color: {{ aiFg }}">{{ aiStatus }}</span>
+      <button type="button" onClick="{{ toggleAi }}" style="min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #9b1c1c; background: #ffffff; color: #9b1c1c; font-weight: 600">{{ aiButton }}</button>
+    </div>
+  </header>
+
+  <sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}">
+    <div style="display: flex; flex-direction: column; gap: 20px">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+        <div style="background: #ffffff; border-radius: 14px; padding: 20px"><div style="color: #4a5468">Token aktif</div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700">{{ activeCount }} <span style="font-size: 16px; color: #4a5468">dari 8</span></div></div>
+        <div style="background: #ffffff; border-radius: 14px; padding: 20px"><div style="color: #4a5468">Sesi terpakai</div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700">7 <span style="font-size: 16px; color: #4a5468">dari 15</span></div></div>
+        <div style="background: #ffffff; border-radius: 14px; padding: 20px"><div style="color: #4a5468">Token AI hari ini</div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700">62k <span style="font-size: 16px; color: #4a5468">batas 200k</span></div><div role="img" aria-label="31 persen dari batas harian" style="height: 8px; border-radius: 4px; background: #e3e7ef"><div style="width: 31%; height: 8px; border-radius: 4px; background: #2f52d6"></div></div></div>
+        <div style="background: #ffffff; border-radius: 14px; padding: 20px"><div style="color: #4a5468">Error 24 jam</div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700; color: #9b1c1c">2</div><button type="button" onClick="{{ goLogs }}" style="border: 0; background: none; padding: 0; min-height: 24px; color: #2440b3; font-weight: 600">Lihat log error</button></div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 16px">
+        <section style="flex: 2 1 420px; min-width: 0; background: #ffffff; border-radius: 14px; padding: 20px">
+          <h2 style="margin: 0 0 16px; font-size: 16px">Pemakaian token AI, 7 hari</h2>
+          <div style="display: flex; align-items: flex-end; gap: 12px; height: 180px">
+            <sc-for list="{{ days }}" as="d" hint-placeholder-count="7">
+              <div style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px"><span style="font-size: 12px; color: #4a5468">{{ d.v }}k</span><div style="width: 100%; max-width: 44px; height: {{ d.h }}; background: #2f52d6; border-radius: 6px 6px 0 0"></div><span style="font-size: 12px; color: #4a5468">{{ d.d }}</span></div>
+            </sc-for>
+          </div>
+        </section>
+        <section style="flex: 1 1 280px; background: #ffffff; border-radius: 14px; padding: 20px">
+          <h2 style="margin: 0 0 8px; font-size: 16px">Perlu perhatian</h2>
+          <p style="margin: 0; padding: 12px 0; border-bottom: 1px solid #e3e7ef; line-height: 1.5"><strong>Token Rina</strong> berakhir besok, sisa 2 sesi.</p>
+          <p style="margin: 0; padding: 12px 0; border-bottom: 1px solid #e3e7ef; line-height: 1.5"><strong>5 percobaan token salah</strong> dari satu alamat IP, diblokir sementara.</p>
+          <p style="margin: 0; padding: 12px 0; line-height: 1.5"><strong>1 PDF ditolak</strong> karena hasil scan.</p>
+        </section>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ isTokens }}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column; gap: 16px">
+      <section style="background: #ffffff; border-radius: 14px; padding: 20px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px">
+        <label style="flex: 1 1 180px; display: flex; flex-direction: column; gap: 6px; font-weight: 500">Nama pemain<input value="{{ name }}" onChange="{{ setName }}" style="min-height: 44px; box-sizing: border-box; border: 1px solid #7b869c; border-radius: 10px; padding: 0 12px"></label>
+        <label style="flex: 1 1 180px; display: flex; flex-direction: column; gap: 6px; font-weight: 500">Akun Instagram<input value="{{ ig }}" onChange="{{ setIg }}" style="min-height: 44px; box-sizing: border-box; border: 1px solid #7b869c; border-radius: 10px; padding: 0 12px"></label>
+        <button type="button" onClick="{{ create }}" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 10px; background: #2440b3; color: #ffffff; font-weight: 600">Buat token (3 sesi, 7 hari)</button>
+        <div role="status" style="flex-basis: 100%; color: #9b1c1c">{{ formError }}</div>
+      </section>
+      <sc-if value="{{ hasNew }}" hint-placeholder-val="{{ false }}">
+        <div style="background: #e5ecff; border-radius: 14px; padding: 16px 20px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+          <div style="line-height: 1.6">Salin sekarang, token hanya ditampilkan sekali.<br><code style="font-size: 18px; font-weight: 600">{{ newToken }}</code></div>
+          <button type="button" onClick="{{ dismiss }}" style="min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #2440b3; background: #ffffff; color: #2440b3; font-weight: 600">Sudah saya salin</button>
+        </div>
+      </sc-if>
+      <div style="background: #ffffff; border-radius: 14px; padding: 8px 12px; overflow-x: auto">
+        <table>
+          <thead><tr><th>Pemain</th><th>Instagram</th><th>Sisa sesi</th><th>Berlaku sampai</th><th>Status</th><th>Aksi</th></tr></thead>
+          <tbody>
+            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+              <tr><td style="font-weight: 600">{{ r.name }}</td><td>{{ r.ig }}</td><td>{{ r.left }} dari 3</td><td>{{ r.until }}</td><td><span style="padding: 4px 10px; border-radius: 999px; font-weight: 600; background: {{ r.bg }}; color: {{ r.fg }}">{{ r.status }}</span></td><td><button type="button" onClick="{{ r.act }}" disabled="{{ r.off }}" style="min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid #7b869c; background: #ffffff; color: #151b2c">{{ r.actLabel }}</button></td></tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ isActivity }}" hint-placeholder-val="{{ false }}">
+    <div style="background: #ffffff; border-radius: 14px; padding: 8px 12px; overflow-x: auto">
+      <table>
+        <thead><tr><th>Waktu</th><th>Pemain</th><th>Kegiatan</th><th>Progres</th><th>Token AI</th></tr></thead>
+        <tbody>
+          <sc-for list="{{ activity }}" as="a" hint-placeholder-count="5">
+            <tr><td>{{ a.time }}</td><td style="font-weight: 600">{{ a.who }}</td><td>{{ a.what }}</td><td>{{ a.step }}</td><td>{{ a.cost }}</td></tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ isLogs }}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <sc-for list="{{ levels }}" as="l" hint-placeholder-count="3">
+          <button type="button" onClick="{{ l.go }}" aria-pressed="{{ l.on }}" style="min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #2440b3; background: {{ l.bg }}; color: {{ l.fg }}; font-weight: 600">{{ l.label }}</button>
+        </sc-for>
+      </div>
+      <div style="background: #ffffff; border-radius: 14px; padding: 8px 12px; overflow-x: auto">
+        <table>
+          <thead><tr><th>Waktu</th><th>Level</th><th>Kode</th><th>Pesan</th></tr></thead>
+          <tbody>
+            <sc-for list="{{ logs }}" as="g" hint-placeholder-count="5">
+              <tr><td>{{ g.time }}</td><td style="font-weight: 600; color: {{ g.color }}">{{ g.level }}</td><td><code>{{ g.code }}</code></td><td>{{ g.msg }}</td></tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      <div style="color: #4a5468">Log tidak menyimpan token, API key, atau isi dokumen.</div>
+    </div>
+  </sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":980}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'home', ai: true, askAi: false, level: 'Semua', name: '', ig: '', err: '', token: '', ask: null, tokens: [
+      { name: 'Rina', ig: '@rina.contoh', left: 2, until: '6 Des', revoked: false },
+      { name: 'Bagas', ig: '@bagas.contoh', left: 1, until: '9 Des', revoked: false },
+      { name: 'Sari', ig: '@sari.contoh', left: 0, until: '10 Des', revoked: false },
+      { name: 'Dimas', ig: '@dimas.contoh', left: 3, until: '12 Des', revoked: false },
+      { name: 'Putri', ig: '@putri.contoh', left: 2, until: '11 Des', revoked: true }
+    ] };
+  }
+  renderVals() {
+    const s = this.state;
+    const names = { home: 'Ringkasan', tokens: 'Token pemain', activity: 'Aktivitas', logs: 'Log dan error' };
+    const tabs = Object.keys(names).map((k) => ({ label: names[k], current: s.tab === k ? 'page' : 'false', bg: s.tab === k ? '#ffffff' : 'transparent', fg: s.tab === k ? '#121a33' : '#d5dbee', go: () => this.setState({ tab: k, ask: null, askAi: false }) }));
+    const rows = s.tokens.map((t, i) => {
+      const status = t.revoked ? 'Dicabut' : t.left === 0 ? 'Kuota habis' : 'Aktif';
+      const look = status === 'Aktif' ? ['#dcefe2', '#14532d'] : status === 'Dicabut' ? ['#fbe3e3', '#8a1616'] : ['#e8ebf2', '#374151'];
+      return Object.assign({}, t, { status: status, bg: look[0], fg: look[1], off: t.revoked, actLabel: t.revoked ? 'Dicabut' : s.ask === i ? 'Yakin cabut?' : 'Cabut', act: () => {
+        if (s.ask !== i) return this.setState({ ask: i });
+        this.setState({ ask: null, tokens: s.tokens.map((x, j) => j === i ? Object.assign({}, x, { revoked: true }) : x) });
+      } });
+    });
+    const days = [['Min', 18], ['Sen', 41], ['Sel', 27], ['Rab', 75], ['Kam', 53], ['Jum', 88], ['Sab', 62]].map((d) => ({ d: d[0], v: d[1], h: Math.round(d[1] * 1.4) + 'px' }));
+    const activity = [
+      ['14.32', 'Dimas', 'Menjawab pertanyaan, hasil sebagian', '3 dari 5', '2,1k'],
+      ['14.28', 'Dimas', 'Pertanyaan selesai dibuat', '0 dari 5', '9,4k'],
+      ['13.50', 'Bagas', 'Sidang selesai, lulus (rata-rata 78)', '5 dari 5', '19,8k'],
+      ['11.05', 'Rina', 'Upload PDF ditolak: hasil scan', 'Belum mulai', '0'],
+      ['09.12', 'Sari', 'Sidang selesai, revisi (rata-rata 54)', '5 dari 5', '20,3k']
+    ].map((a) => ({ time: a[0], who: a[1], what: a[2], step: a[3], cost: a[4] }));
+    const all = [
+      ['14.30', 'Error', 'LLM_TIMEOUT', 'Penilaian melewati 90 detik, pemain diminta coba lagi'],
+      ['13.41', 'Peringatan', 'AUTH_BLOCKED', '5 token salah dari satu IP'],
+      ['11.05', 'Peringatan', 'PDF_NO_TEXT', 'PDF tanpa teks ditolak'],
+      ['10.17', 'Error', 'LLM_BAD_JSON', 'Jawaban AI tidak valid, diulang 1 kali'],
+      ['09.12', 'Info', 'SESSION_DONE', 'Sesi selesai']
+    ];
+    const color = { Error: '#9b1c1c', Peringatan: '#854d0e', Info: '#374151' };
+    const logs = all.filter((g) => s.level === 'Semua' || g[1] === s.level).map((g) => ({ time: g[0], level: g[1], code: g[2], msg: g[3], color: color[g[1]] }));
+    const levels = ['Semua', 'Error', 'Peringatan'].map((l) => ({ label: l, on: s.level === l, bg: s.level === l ? '#2440b3' : '#ffffff', fg: s.level === l ? '#ffffff' : '#2440b3', go: () => this.setState({ level: l }) }));
+    return {
+      tabs: tabs, rows: rows, days: days, activity: activity, logs: logs, levels: levels,
+      heading: names[s.tab], isHome: s.tab === 'home', isTokens: s.tab === 'tokens', isActivity: s.tab === 'activity', isLogs: s.tab === 'logs',
+      activeCount: rows.filter((r) => r.status === 'Aktif').length,
+      goLogs: () => this.setState({ tab: 'logs', level: 'Error' }),
+      aiStatus: s.ai ? 'AI menyala' : 'AI dimatikan', aiBg: s.ai ? '#dcefe2' : '#fbe3e3', aiFg: s.ai ? '#14532d' : '#8a1616',
+      aiButton: !s.ai ? 'Nyalakan AI' : s.askAi ? 'Yakin matikan semua?' : 'Matikan AI',
+      toggleAi: () => { if (!s.ai) return this.setState({ ai: true }); if (!s.askAi) return this.setState({ askAi: true }); this.setState({ ai: false, askAi: false }); },
+      name: s.name, ig: s.ig, formError: s.err,
+      setName: (e) => this.setState({ name: e.target.value, err: '' }), setIg: (e) => this.setState({ ig: e.target.value, err: '' }),
+      hasNew: !!s.token, newToken: s.token, dismiss: () => this.setState({ token: '' }),
+      create: () => {
+        if (!s.name.trim() || !s.ig.trim()) return this.setState({ err: 'Isi nama dan akun Instagram dulu.' });
+        if (s.tokens.length >= 8) return this.setState({ err: 'Sudah 8 pemain.' });
+        this.setState({ token: 'CONTOH-TOKEN-BUKAN-ASLI', name: '', ig: '', ask: null, tokens: s.tokens.concat([{ name: s.name.trim(), ig: s.ig.trim(), left: 3, until: '12 Des', revoked: false }]) });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>
