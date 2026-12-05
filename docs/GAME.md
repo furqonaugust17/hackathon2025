@@ -13,15 +13,29 @@
 - Rollback, autosave, dan quicksave dimatikan.
 - Pose karakter harus sama antara `backend/src/quiz.js` (`POSES`) dan `game/images/`.
 
-## BELUM DIUJI di Ren'Py
+## Uji otomatis
 
-SDK tidak tersedia saat pengerjaan. Yang sudah dicek hanya sintaks blok Python dan fungsi `esc()`. Uji ini dulu:
+```bash
+RENPY_SDK=/path/renpy-8.4.1-sdk bash renpy/uji/uji.sh
+```
 
-1. Launcher → **Check Script (Lint)**.
-2. **Prototipe web:** build web, taruh di `backend/public/game`, login di `/`, mulai sidang. Pastikan `renpy.fetch` mengirim cookie same-origin. Jika game selalu kembali ke halaman utama, cookie tidak terkirim dan mekanisme kredensial web harus diganti.
-3. Satu sidang penuh: jawab, coba ulang, lewati, waktu habis.
-4. Refresh di tengah sidang → lanjut dari soal yang sama.
-5. Ketik `[config] {b}x{/b} 【a|b】` sebagai jawaban → tampil apa adanya.
-6. Putuskan jaringan saat mengirim → muncul "Kirim lagi".
-7. Tombol "Keluar akun", termasuk saat layar jawab terbuka.
-8. CSP: konsol browser tidak boleh memuat pelanggaran saat game berjalan.
+Linux dengan Node dan Xephyr (membuka satu jendela). Menjalankan lint, lalu memainkan salinan game terhadap server lokal dengan AI palsu.
+
+Hasil 5 Desember 2026 (Ren'Py 8.4.1, Linux): lint bersih, 4 skenario lulus.
+
+| Skenario | Yang diperiksa |
+|---|---|
+| `penuh` | token salah lalu benar, tiket upload, satu sidang: jawab, 2 coba ulang, lewati, AI gagal lalu "Kirim lagi", waktu habis, hasil akhir |
+| `putus` + `lanjut` | aplikasi ditutup di soal 3, dibuka lagi, sidang dilanjutkan; keluar akun |
+| `mati` | server tidak terjangkau |
+
+Teks `[config] {b}x{/b} 【a|b】 %s` dari AI dan pemain tampil tanpa diproses (font bawaan menampilkan `【】` sebagai kotak).
+
+Pemain otomatis memanggil aksi layar langsung: **ketikan keyboard dan klik asli tidak diuji**, dan peramban digantikan skrip.
+
+## Belum diuji (manual)
+
+1. Mengetik dan mengklik sendiri di desktop; tombol "Keluar" saat layar jawab terbuka.
+2. **Web:** pasang dukungan Web di launcher, build ke `backend/public/game`, login di `/`, mulai sidang. Pastikan `renpy.fetch` mengirim cookie same-origin. Jika game selalu kembali ke halaman utama, mekanisme kredensial web harus diganti.
+3. CSP: konsol browser tidak boleh memuat pelanggaran saat game web berjalan.
+4. Android di perangkat asli.

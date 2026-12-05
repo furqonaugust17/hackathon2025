@@ -2,7 +2,7 @@
 
 Belum dibangun atau diuji.
 
-1. Isi `config.backend_url` di `game/sidang.rpy` dengan domain **HTTPS**. Jangan mematikan verifikasi sertifikat.
+1. Isi `server_url` di `game/sidang.rpy` dengan domain **HTTPS**. Jangan mematikan verifikasi sertifikat.
 2. Pastikan `config.developer = False` dan tidak ada rahasia di folder `game/`.
 3. Android: launcher → Android → pasang SDK → Configure. Izin hanya **INTERNET** (periksa `android.json` dan manifest hasil build).
 4. Keystore (S-37): buat sendiri, backup di dua tempat, jangan commit (`*.keystore` sudah di-`.gitignore`; simpan password di password manager).

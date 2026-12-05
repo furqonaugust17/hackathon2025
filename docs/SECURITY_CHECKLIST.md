@@ -26,9 +26,9 @@ Checklist ini mengurangi risiko, tidak menjamin tidak ada celah.
 | S-18 | ✅ | Data dipagari tag acak; LLM tanpa tool |
 | S-19 | 🟡 | Uji struktural saja. **Injeksi dengan model asli (dari jawaban dan dari PDF) belum diuji.** Risiko sisa: model tetap bisa dibujuk memberi skor tinggi atau membuat soal menyimpang; pemain yang menyuntik PDF-nya sendiri hanya memengaruhi sidangnya sendiri |
 | S-20 | ✅ | Uji skor di luar rentang ditolak, pose liar diganti, teks dipotong |
-| S-21 | 🟡 | `esc()` diuji di Python; belum diuji di Ren'Py |
+| S-21 | ✅ | Diuji di Ren'Py 8.4.1 desktop (`renpy/uji/uji.sh`): `[ { 【 %` tampil apa adanya; `config.old_substitutions = False` |
 | S-22 | 🟡 | `config.developer`/`console` False, soal contoh dihapus. Build rilis belum ada |
-| S-23 | 🟡 | `renpy.session` / cookie HttpOnly, tombol keluar. Belum diperiksa pada save dan log asli |
+| S-23 | 🟡 | `renpy.session` / cookie HttpOnly, tombol keluar. Token tidak ditemukan di folder save dan log uji; kredensial sesi di save dan versi web belum diperiksa |
 | S-24 | ✅ | argon2id, TOTP (vektor RFC), kode sekali pakai, tanpa akun bawaan |
 | S-25 | ✅ | Uji flag cookie, CSRF, kedaluwarsa; rate limit login ada di kode (tanpa uji khusus) |
 | S-26 | ✅ | Uji XSS pada nama; semua data dashboard di-escape |

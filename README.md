@@ -2,7 +2,7 @@
 
 Visual novel (Ren'Py) tempat mahasiswa berlatih sidang: upload skripsi, proposal, atau laporan penelitian, lalu jawab 5 pertanyaan dosen penguji dengan ketikan bebas. AI membuat soal dari dokumen dan menilai jawaban.
 
-> **Status: belum siap dirilis.** Backend lulus uji otomatis dengan AI palsu. Game belum dijalankan di Ren'Py, belum diuji dengan model asli, dan belum di-deploy. Lihat [laporan pengerjaan](docs/LAPORAN_PENGERJAAN.md).
+> **Status: belum siap dirilis.** Backend lulus uji otomatis dengan AI palsu. Game desktop lulus lint dan uji otomatis di Ren'Py. Belum diuji dengan model asli, versi web, Android, dan belum di-deploy. Lihat [laporan pengerjaan](docs/LAPORAN_PENGERJAAN.md).
 
 ## Fitur
 
