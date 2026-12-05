@@ -17,13 +17,18 @@ export function purge(db, now = Date.now()) {
   });
 }
 
-export function deleteTokenData(db, tokenId) {
+// Deletion request (S-36): removes the player. AI usage and admin actions stay, no longer linked to anyone,
+// so today's limit and the audit trail survive.
+export function deletePlayer(db, tokenId) {
   const own = "SELECT id FROM sessions WHERE token_id = ?";
   db.tx(() => {
     db.run(`DELETE FROM answers WHERE question_id IN (SELECT id FROM questions WHERE session_id IN (${own}))`, tokenId);
     db.run(`DELETE FROM questions WHERE session_id IN (${own})`, tokenId);
     db.run(`DELETE FROM documents WHERE session_id IN (${own})`, tokenId);
-    db.run("UPDATE sessions SET status='abandoned' WHERE token_id=? AND status IN ('generating','active')", tokenId);
+    for (const t of ["sessions", "credentials", "tickets"]) db.run(`DELETE FROM ${t} WHERE token_id=?`, tokenId);
+    db.run("UPDATE events SET token_id=NULL WHERE token_id=? AND type IN ('llm','llm_usage','admin')", tokenId);
+    db.run("DELETE FROM events WHERE token_id=?", tokenId);
+    db.run("DELETE FROM tokens WHERE id=?", tokenId);
   });
 }
 

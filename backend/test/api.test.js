@@ -213,7 +213,7 @@ test("data dihapus setelah 24 jam; backup tanpa isi dokumen dan bisa dipulihkan"
 test("admin: wajib login, 2FA, CSRF; XSS di-escape; header keamanan", async (t) => {
   const s = await setup(t);
   for (const path of ["/admin", "/admin/tokens", "/admin/activity", "/admin/logs"]) assert.equal((await s.call(path)).status, 303);
-  for (const path of ["/admin/tokens", "/admin/revoke-all", "/admin/settings", "/admin/ai", "/admin/tokens/1/revoke", "/admin/tokens/1/delete-data"])
+  for (const path of ["/admin/tokens", "/admin/revoke-all", "/admin/settings", "/admin/ai", "/admin/tokens/1/revoke", "/admin/tokens/1/delete"])
     assert.equal((await s.call(path, { method: "POST" })).status, 401, path);
 
   const totp = newTotpSecret();
@@ -280,10 +280,19 @@ test("dashboard: aktivitas, log berlevel, saklar AI, maksimal 8 pemain, batas to
   await post("/admin/settings", { daily_tokens: "60" });
   assert.equal((await s.upload(cred)).code, "DAILY_LIMIT");
 
+  const used = s.db.get("SELECT SUM(ai_tokens) n FROM events").n;
+  s.db.run("UPDATE tokens SET label='HapusSaya' WHERE id=1");
+  assert.equal((await post("/admin/tokens/1/delete")).status, 303);
+  for (const path of ["/admin", "/admin/tokens", "/admin/activity", "/admin/logs"]) assert.ok(!(await get(path)).includes("HapusSaya"), path);
+  for (const table of ["tokens", "sessions", "documents", "questions", "answers", "credentials"]) assert.equal(s.db.get(`SELECT COUNT(*) n FROM ${table}`).n, 0, table);
+  assert.equal(s.db.get("SELECT COUNT(*) n FROM events WHERE token_id=1").n, 0);
+  assert.equal(s.db.get("SELECT SUM(ai_tokens) n FROM events").n, used);
+  assert.equal((await s.session(cred)).code, "AUTH");
+
   for (let i = s.db.get("SELECT COUNT(*) n FROM tokens").n; i < 8; i++) s.addToken();
   s.db.run("UPDATE tokens SET used=0");
   assert.equal((await post("/admin/tokens", { label: "kesembilan" })).status, 409);
-  s.db.run("UPDATE tokens SET revoked=1 WHERE id=1");
+  s.db.run("UPDATE tokens SET revoked=1 WHERE id=(SELECT MIN(id) FROM tokens)");
   assert.equal((await post("/admin/tokens", { label: "pengganti" })).status, 200);
 });
 

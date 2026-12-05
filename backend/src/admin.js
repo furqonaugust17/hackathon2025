@@ -2,7 +2,7 @@
 import express from "express";
 import { DAY, HOUR, MINUTE, LIMITS, TZ_MS, dayStart } from "./config.js";
 import { dailyUsage } from "./llm.js";
-import { deleteTokenData } from "./maintenance.js";
+import { deletePlayer } from "./maintenance.js";
 import { cookies, limiter, randomSecret, safeEqual, sha256, verifyPassword, verifyTotp, hashPassword } from "./security.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -142,7 +142,7 @@ ${stat("Error 24 jam", `<span class="${errorCount ? "error" : ""}">${errorCount}
         ? form(req, `/admin/tokens/${t.id}/${action}`, `<button class="danger solid">Yakin ${label.toLowerCase()}?</button>`)
         : `<a class="button" href="/admin/tokens?${kind}=${t.id}">${label}</a>`;
       return [`<strong>${esc(t.label)}</strong>`, esc(t.instagram) || "-", `${t.quota - t.used} dari ${t.quota}`, `${day(t.expires)} ${clock(t.expires)}`, `<span class="pill ${look}">${status}</span>`,
-        `<div class="row">${t.revoked ? `<button disabled>Dicabut</button>` : confirm("ask", "Cabut", "revoke")}${confirm("wipe", "Hapus data", "delete-data")}</div>`];
+        `<div class="row">${t.revoked ? `<button disabled>Dicabut</button>` : confirm("ask", "Cabut", "revoke")}${confirm("wipe", "Hapus pemain", "delete")}</div>`];
     });
     return layout(req, "/admin/tokens", `<section class="card">${form(req, "/admin/tokens", `
 <label class="field">Nama pemain<input name="label" maxlength="60" required></label>
@@ -190,7 +190,7 @@ ${table(["Pemain", "Instagram", "Sisa sesi", "Berlaku sampai", "Status", "Aksi"]
   }
   const done = (res) => res.redirect(303, "/admin/tokens");
   router.post("/tokens/:id/revoke", (req, res) => { revoke("id=?", Number(req.params.id)); act(req, "cabut token", Number(req.params.id)); done(res); });
-  router.post("/tokens/:id/delete-data", (req, res) => { deleteTokenData(db, Number(req.params.id)); act(req, "hapus data", Number(req.params.id)); done(res); });
+  router.post("/tokens/:id/delete", (req, res) => { deletePlayer(db, Number(req.params.id)); act(req, "hapus pemain"); done(res); });
   router.post("/revoke-all", (req, res) => { revoke("1=1"); act(req, "cabut semua token"); done(res); });
   router.post("/ai", (req, res) => {
     const on = req.body.on === "1";
