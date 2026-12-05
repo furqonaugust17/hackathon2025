@@ -12,8 +12,6 @@
 
 ### Bars ######################################################################################
 
-define timer_range = 0
-define timer_jump = 0
 transform alpha_dissolve:
     alpha 0.0
     linear 0.5 alpha 1.0
@@ -21,9 +19,6 @@ transform alpha_dissolve:
         linear 0.5 alpha 0
     # This is to fade the bar in and out, and is only required once in your script
 
-screen countdown:
-    timer 0.01 repeat True action If(time > 0, true=SetVariable('time', time - 0.01), false=[])
-    bar value time range timer_range xalign 0.5 yalign 0.1 xmaximum 600 at alpha_dissolve # This is the timer bar.
 
 
 default respect = 50
@@ -159,6 +154,10 @@ define gui.about = _p("""
 ## or semicolons.
 
 define build.name = "hackathon"
+
+## S-22: build rilis tanpa mode developer dan konsol.
+define config.developer = False
+define config.console = False
 
 
 ## Sounds and music ############################################################
@@ -340,6 +339,9 @@ init python:
     build.classify('**/.**', None)
     build.classify('**/#**', None)
     build.classify('**/thumbs.db', None)
+    build.classify('game/saves/**', None)
+    build.classify('game/cache/**', None)
+    build.classify('*.txt', None)
 
     ## To archive files, classify them as 'archive'.
 
