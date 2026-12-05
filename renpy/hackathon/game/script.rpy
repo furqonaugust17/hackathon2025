@@ -73,7 +73,6 @@ label start:
     show louisa-tengil at posisi_mc,idle_mc
     
     louisa "Sidang doang padahal…{w=1.0} sidang DOANG?"
-    hide frame1
     scene kampus 
     hide louisa-tengil
     show louisa-sombong at posisi_mc,idle_mc
@@ -147,7 +146,6 @@ label opening_sidang:
     play music "sfx/bgm.mp3"
     with flash
     with hpunch
-    hide dospem-neutral
     jump quiz_loop
 
 

@@ -13,7 +13,9 @@ npm run create-admin -- nama
 
 LLM: endpoint apa pun yang kompatibel dengan OpenAI (`/v1/chat/completions`), termasuk 9router.
 
-Game desktop saat pengembangan: ubah `config.backend_url` di `renpy/hackathon/game/sidang.rpy` menjadi `http://localhost:3000`, dan kembalikan sebelum build rilis.
+Uji game: `bash renpy/uji/uji.sh` (lihat `GAME.md`).
+
+Game desktop saat pengembangan: ubah `server_url` di `renpy/hackathon/game/sidang.rpy` menjadi `http://localhost:3000`, dan kembalikan sebelum build rilis.
 
 Jika masih ada `game/backend.rpyc` lama di komputer lain, hapus: Ren'Py tetap memuat `.rpyc` tanpa sumbernya.
 

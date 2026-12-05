@@ -1,0 +1,113 @@
+## HANYA UNTUK UJI (salinan proyek). Memainkan game otomatis.
+init 999 python:
+    import os, time, io
+    UJI = os.environ["UJI_DIR"]
+    SKENARIO = os.environ.get("UJI_SKENARIO", "penuh")
+
+    def catat(*a):
+        with io.open(UJI + "/jejak-" + SKENARIO + ".log", "a", encoding="utf-8") as f:
+            f.write(u" ".join(u"%s" % x for x in a) + u"\n")
+
+    def catat_say(event, interact=True, what=None, **kw):
+        if event == "begin" and what:
+            catat("SAY", what)
+    config.all_character_callbacks.append(catat_say)
+
+    def OpenURL(url):
+        def browser():
+            import requests
+            base, ticket = url.split("/#ticket=")
+            s = requests.Session()
+            r = s.post(base + "/api/ticket/redeem", json={"ticket": ticket}).json()
+            u = s.post(base + "/api/session", headers={"x-sidang": "1"}, data={"consent": "yes"}, files={"file": ("a.pdf", open(UJI + "/skripsi.pdf", "rb"))}).json()
+            catat("BROWSER redeem", r["ok"], "upload", u)
+        return Function(browser)
+
+    antre = {"token": ["salah-token", "token-uji"], "jawab": [], "menu": []}
+    if SKENARIO == "penuh":
+        antre["jawab"] = [u"[config] {b}x{/b} 【a|b】 %s", u"salah", u"sebagian", u"benar", u"", u"gagal-sekali", "TIMEOUT"]
+    elif SKENARIO == "putus":
+        antre["jawab"] = [u"benar", u"benar", "BERHENTI"]
+    elif SKENARIO == "lanjut":
+        antre["jawab"] = ["KELUAR"]
+
+    st = {"t": 0, "shot": set(), "mulai": time.time()}
+
+    def foto(nama):
+        if nama not in st["shot"]:
+            st["shot"].add(nama)
+            renpy.screenshot(UJI + "/shot/" + SKENARIO + "-" + nama + ".png")
+
+    def selesai(kata):
+        catat(kata)
+        renpy.quit()
+
+    def auto():
+        now = time.time()
+        if now - st["mulai"] > 150:
+            selesai("GAGAL batas waktu uji")
+        if now - st["t"] < 0.8:
+            return
+        st["t"] = now
+        if renpy.get_screen("memuat"):
+            return
+        j = renpy.get_screen("jawab")
+        if j:
+            q = j.scope["q"]
+            foto("jawab-%d-%d" % (q["number"], q["attemptsLeft"]))
+            if not antre["jawab"]:
+                selesai("GAGAL tidak ada jawaban tersisa")
+            a = antre["jawab"][0]
+            if a == "BERHENTI":
+                selesai("BERHENTI di soal %d" % q["number"])
+            if a == "KELUAR":
+                antre["jawab"].pop(0)
+                catat("LANJUT di soal", q["number"], "sisa", q["secondsLeft"], "bar", store.respect, store.confidence_value)
+                renpy.run(Jump("keluar"))
+            if a == "TIMEOUT":
+                if not st.get("to"):
+                    st["to"] = True
+                    j.scope["sisa"] = 1
+                    catat("MENUNGGU timer habis soal", q["number"])
+                    renpy.restart_interaction()
+                return
+            antre["jawab"].pop(0)
+            catat("JAWAB soal", q["number"], "percobaan", q["attemptsLeft"], repr(a), "bar", store.respect, store.confidence_value)
+            renpy.end_interaction(("kirim" if a else "lewati", a))
+        c = renpy.get_screen("choice")
+        if c:
+            items = c.scope["items"]
+            catat("MENU", [i.caption for i in items])
+            if SKENARIO == "mati":
+                st["n"] = st.get("n", 0) + 1
+                if st["n"] >= 3:
+                    selesai("SELESAI server mati ditangani")
+            foto("menu-%d" % len(st["shot"]))
+            v = renpy.run(items[0].action)
+            if v is not None:
+                renpy.end_interaction(v)
+            return
+        i = renpy.get_screen("input")
+        if i:
+            t = antre["token"].pop(0)
+            catat("INPUT", i.scope["prompt"])
+            foto("token")
+            renpy.end_interaction(t)
+        if renpy.get_screen("tunggu_upload"):
+            catat("LAYAR tunggu_upload")
+            foto("tunggu")
+            renpy.end_interaction("cek")
+        if renpy.get_screen("main_menu"):
+            if st.get("main"):
+                selesai("SELESAI kembali ke menu utama")
+            st["main"] = True
+            renpy.run(Start())
+        if renpy.get_screen("say"):
+            if len([s for s in st["shot"] if s.startswith("say")]) < 40:
+                foto("say-%02d" % len(st["shot"]))
+            renpy.queue_event("dismiss")
+        else:
+            renpy.queue_event("dismiss")
+
+    config.periodic_callbacks.append(auto)
+    preferences.text_cps = 0

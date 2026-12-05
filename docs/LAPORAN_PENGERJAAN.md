@@ -11,11 +11,16 @@ Sesuai aturan rencana, fase baru "selesai" bila item S-nya sudah diuji.
 | 2 Token/sesi | ya | hampir | S-08 di hosting asli |
 | 3 Upload | ya | hampir | S-16 PDF jahat |
 | 4 Soal/nilai | ya | belum | S-19 dengan model asli |
-| 5 Game | ya | belum | belum pernah dijalankan di Ren'Py |
+| 5 Game | ya | desktop (uji otomatis) | uji manual, web, Android |
 | 6 Dashboard | ya | ya (uji otomatis) | coba manual di browser |
 | 7 Deployment | disiapkan | belum | S-30 CSP game, S-32, S-34, S-36 |
 | 8 APK/desktop | panduan | belum | seluruhnya |
 | 9 Pemeriksaan akhir | uji otomatis + dokumen insiden | belum | security review, peninjau kedua, uji 1-2 pemain |
+
+## Bug yang ditemukan saat uji Ren'Py (sudah diperbaiki)
+
+- `config.backend_url` ditolak Ren'Py (game crash saat dibuka) → diganti `server_url`.
+- Format `%` lama membuat teks AI berisi `%s` menampilkan objek internal → `config.old_substitutions = False`.
 
 ## Perbedaan rencana dan kode lokal
 
@@ -37,7 +42,7 @@ Sesuai aturan rencana, fase baru "selesai" bila item S-nya sudah diuji.
 ## Urutan pekerjaan berikutnya
 
 1. Cabut dan ganti key lama (S-03).
-2. Lint dan uji game di Ren'Py (`GAME.md`), termasuk prototipe web.
+2. Uji manual desktop dan prototipe web (`GAME.md`). Lint dan uji otomatis sudah lulus.
 3. Jalankan 9router + model asli; satu sidang penuh; uji injeksi (S-19).
 4. Putuskan hosting dan pembersihan riwayat git (S-02).
 5. Deploy, uji pemulihan backup, APK/desktop, `/security-review`, peninjau kedua.

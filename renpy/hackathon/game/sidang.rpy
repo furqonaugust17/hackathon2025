@@ -2,7 +2,9 @@
 ## Server memegang token, kuota, timer, skor, dan kunci jawaban; game hanya menampilkan.
 
 # Ganti dengan domain HTTPS sebelum build APK/desktop (versi web memakai domain halamannya sendiri).
-define config.backend_url = "https://GANTI-DENGAN-DOMAIN-ANDA"
+define server_url = "https://GANTI-DENGAN-DOMAIN-ANDA"
+# S-21: tanpa format lama %(nama)s pada dialog; teks AI berisi % tidak boleh membaca variabel game
+define config.old_substitutions = False
 define config.rollback_enabled = False
 define config.has_autosave = False
 define config.has_quicksave = False
@@ -17,7 +19,7 @@ init python:
     def backend_url():
         if renpy.emscripten:
             return renpy.emscripten.run_script_string("location.origin")
-        return config.backend_url.rstrip("/")
+        return server_url.rstrip("/")
 
     def api(path, body=None, timeout=30):
         # S-23: kredensial hanya di renpy.session (tidak masuk save); di web berupa cookie HttpOnly
@@ -194,7 +196,7 @@ screen jawab(q, total):
     frame:
         xalign 0.5
         ypos 20
-        xsize 1700
+        xsize 1560
         padding (30, 20)
         vbox:
             spacing 12
@@ -211,10 +213,12 @@ screen jawab(q, total):
 
 screen tombol_keluar():
     zorder 100
-    textbutton "Keluar akun":
-        align (0.99, 0.01)
-        text_size 24
-        action Confirm("Keluar dari akun?", Jump("keluar"))
+    frame:
+        align (0.995, 0.005)
+        padding (10, 4)
+        textbutton "Keluar":
+            text_size 22
+            action Confirm("Keluar dari akun?", Jump("keluar"))
 
 label keluar:
     hide screen respect_bar

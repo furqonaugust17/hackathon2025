@@ -25,7 +25,7 @@ default respect = 50
 define max_respect = 100
 define respectOperation = 10
 
-screen respect_bar:
+screen respect_bar():
     frame:
         xalign 0.85
         yalign 0.1
