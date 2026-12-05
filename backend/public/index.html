@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulasi Sidang Skripsi</title>
+<link rel="stylesheet" href="/style.css">
+<main>
+  <h1>Simulasi Sidang Skripsi</h1>
+  <p id="msg" role="alert" aria-live="polite"></p>
+
+  <form id="login" hidden>
+    <label>Token <input name="token" type="password" autocomplete="off" required></label>
+    <button>Masuk</button>
+    <p>Belum punya token? Minta lewat DM.</p>
+  </form>
+
+  <section id="upload" hidden>
+    <p>Sisa sidang: <b id="remaining"></b></p>
+    <form id="uploadForm">
+      <details>
+        <summary>Pemberitahuan privasi (baca dulu)</summary>
+        <ul>
+          <li>File PDF dihapus segera setelah teksnya diambil.</li>
+          <li>Teks dokumen, pertanyaan, dan jawaban Anda disimpan maksimal 24 jam.</li>
+          <li>Teks dokumen dan jawaban dikirim ke penyedia layanan AI pihak ketiga untuk membuat soal dan menilai.</li>
+          <li>Admin mencatat nama/akun yang Anda berikan, waktu masuk, jumlah sidang, pemakaian AI, dan error (maksimal 30 hari; data token disimpan selama layanan berjalan).</li>
+          <li>Untuk meminta penghapusan data, kirim DM ke akun yang memberi Anda token.</li>
+        </ul>
+      </details>
+      <label>Dokumen PDF berteks (maks 10 MB, 100 halaman) <input name="file" type="file" accept="application/pdf,.pdf" required></label>
+      <label><input name="consent" type="checkbox" value="yes" required> Saya sudah membaca dan setuju</label>
+      <button>Upload dan buat soal</button>
+    </form>
+  </section>
+
+  <section id="ready" hidden>
+    <p>Sidang siap.</p>
+    <p><a href="/game/index.html">Mulai sidang</a> (atau kembali ke aplikasi jika Anda memakai APK/desktop)</p>
+    <button id="abandon" type="button">Batalkan sidang ini (kuota tidak kembali)</button>
+  </section>
+
+  <button id="logout" type="button" hidden>Keluar</button>
+</main>
+<script src="/upload.js"></script>
+</html>
