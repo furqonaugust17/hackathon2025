@@ -11,7 +11,7 @@ mkdirSync(cfg.dataDir, { recursive: true });
 const db = openDb(join(cfg.dataDir, "app.db"));
 
 const every = (ms, name, job) => {
-  const run = () => { try { job(); } catch (e) { db.log("error", null, `${name} ${e.name}`); } };
+  const run = () => { try { job(); } catch (e) { db.log("SERVER_ERROR", null, `${name} ${e.name}`); } };
   run();
   setInterval(run, ms).unref();
 };

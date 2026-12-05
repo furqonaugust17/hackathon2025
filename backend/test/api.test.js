@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { DAY } from "../src/config.js";
 import { openDb } from "../src/db.js";
 import { backup, purge } from "../src/maintenance.js";
@@ -175,7 +176,7 @@ test("kill switch dan batas harian menghentikan panggilan LLM", async (t) => {
   s.db.setSetting("kill_switch", "1");
   assert.equal((await s.upload(cred)).code, "AI_OFF");
   s.db.setSetting("kill_switch", "0");
-  s.db.setSetting("daily_limit", "0");
+  s.db.setSetting("daily_tokens", "0");
   assert.equal((await s.upload(cred)).code, "DAILY_LIMIT");
   assert.equal(s.llm.calls.length, 0);
 });
@@ -211,8 +212,8 @@ test("data dihapus setelah 24 jam; backup tanpa isi dokumen dan bisa dipulihkan"
 
 test("admin: wajib login, 2FA, CSRF; XSS di-escape; header keamanan", async (t) => {
   const s = await setup(t);
-  for (const path of ["/admin", "/admin/tokens"]) assert.equal((await s.call(path)).status, 303);
-  for (const path of ["/admin/tokens", "/admin/revoke-all", "/admin/settings", "/admin/tokens/1/revoke", "/admin/tokens/1/delete-data"])
+  for (const path of ["/admin", "/admin/tokens", "/admin/activity", "/admin/logs"]) assert.equal((await s.call(path)).status, 303);
+  for (const path of ["/admin/tokens", "/admin/revoke-all", "/admin/settings", "/admin/ai", "/admin/tokens/1/revoke", "/admin/tokens/1/delete-data"])
     assert.equal((await s.call(path, { method: "POST" })).status, 401, path);
 
   const totp = newTotpSecret();
@@ -233,7 +234,7 @@ test("admin: wajib login, 2FA, CSRF; XSS di-escape; header keamanan", async (t) 
   assert.ok(!made.body.includes("<script>alert"));
   const token = /<code>([\w-]{32})<\/code>/.exec(made.body)[1];
   assert.ok(await s.login(token));
-  assert.ok(!(await s.call("/admin", { headers })).body.includes(token));
+  assert.ok(!(await s.call("/admin/tokens", { headers })).body.includes(token));
   assert.match(made.headers.get("content-security-policy"), /script-src 'self'/);
   assert.ok(made.headers.get("strict-transport-security"));
   s.db.run("UPDATE admin_sessions SET expires=1");
@@ -245,4 +246,55 @@ test("produksi: HTTP dialihkan ke HTTPS, cookie Secure", async (t) => {
   assert.equal((await s.call("/")).status, 308);
   const r = await s.call("/api/login", { json: { token: s.addToken().token, web: true }, headers: { "x-forwarded-proto": "https" } });
   assert.match(r.headers.get("set-cookie"), /Secure/);
+});
+
+test("dashboard: aktivitas, log berlevel, saklar AI, maksimal 8 pemain, batas token AI", async (t) => {
+  const s = await setup(t);
+  const totp = newTotpSecret();
+  s.db.run("INSERT INTO admins(username,password,totp) VALUES(?,?,?)", "bos", await hashPassword("password-panjang-sekali"), totp);
+  const form = (o) => ({ method: "POST", body: new URLSearchParams(o) });
+  const login = await s.call("/admin/login", form({ username: "bos", password: "password-panjang-sekali", code: totpAt(totp, Math.floor(Date.now() / 30000)) }));
+  const headers = { cookie: login.headers.get("set-cookie").split(";")[0] };
+  const csrf = s.db.get("SELECT csrf FROM admin_sessions").csrf;
+  const post = (path, data = {}) => s.call(path, { ...form({ _csrf: csrf, ...data }), headers });
+  const get = async (path) => (await s.call(path, { headers })).body;
+
+  const cred = await s.login();
+  await s.upload(cred, makePdf(["pendek"]));
+  await s.upload(cred);
+  for (let i = 0; i < 5; i++) await s.answer(cred, (await s.session(cred)).question.id, "jawaban rahasia pemain");
+  const activity = await get("/admin/activity");
+  for (const text of ["Upload PDF ditolak", "Pertanyaan selesai dibuat", "hasil benar", "Sidang selesai, lulus (rata-rata 90)", "5 dari 5", "<td>60</td>"]) assert.ok(activity.includes(text), text);
+  const logs = await get("/admin/logs?level=Peringatan");
+  assert.ok(logs.includes("PDF_NO_TEXT"));
+  assert.ok(!logs.includes("SESSION_DONE"));
+  assert.ok(!(activity + (await get("/admin/logs"))).includes("jawaban rahasia pemain"));
+  assert.match(await get("/admin"), /Token AI hari ini[\s\S]*60 <small>batas 200k/);
+
+  assert.ok((await get("/admin?askAi=1")).includes("Yakin matikan semua?"));
+  assert.equal((await post("/admin/ai", { on: "0", back: "https://jahat.example" })).headers.get("location"), "/admin");
+  assert.equal(s.db.setting("kill_switch"), "1");
+  await post("/admin/ai", { on: "1" });
+  assert.equal(s.db.setting("kill_switch"), "0");
+
+  await post("/admin/settings", { daily_tokens: "60" });
+  assert.equal((await s.upload(cred)).code, "DAILY_LIMIT");
+
+  for (let i = s.db.get("SELECT COUNT(*) n FROM tokens").n; i < 8; i++) s.addToken();
+  s.db.run("UPDATE tokens SET used=0");
+  assert.equal((await post("/admin/tokens", { label: "kesembilan" })).status, 409);
+  s.db.run("UPDATE tokens SET revoked=1 WHERE id=1");
+  assert.equal((await post("/admin/tokens", { label: "pengganti" })).status, 200);
+});
+
+test("database lama ditambah kolom tanpa kehilangan data", async (t) => {
+  const s = await setup(t);
+  const path = join(s.dir, "lama.db");
+  const old = new DatabaseSync(path);
+  old.exec("CREATE TABLE events(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, type TEXT NOT NULL, token_id INTEGER, detail TEXT NOT NULL DEFAULT '', ai_tokens INTEGER NOT NULL DEFAULT 0); INSERT INTO events(at,type,detail) VALUES(1,'admin','lama')");
+  old.close();
+  const db = openDb(path);
+  db.log("answer", null, "baru", 0, { cost: 5, step: "1 dari 5" });
+  assert.deepEqual(db.all("SELECT detail, cost FROM events ORDER BY id").map((e) => [e.detail, e.cost]), [["lama", 0], ["baru", 5]]);
+  db.raw.close();
 });

@@ -1,7 +1,7 @@
 # Security checklist
 
 Status: ✅ diuji · 🟡 sebagian · ⬜ belum (butuh tindakan pemilik).
-"Uji" merujuk ke `backend/test/api.test.js` (`npm test`, 18 lulus, 5 Desember 2026, LLM palsu).
+"Uji" merujuk ke `backend/test/api.test.js` (`npm test`, 20 lulus, 5 Desember 2026, LLM palsu).
 Checklist ini mengurangi risiko, tidak menjamin tidak ada celah.
 
 | ID | Status | Bukti / sisa pekerjaan |
@@ -34,7 +34,7 @@ Checklist ini mengurangi risiko, tidak menjamin tidak ada celah.
 | S-26 | ✅ | Uji XSS pada nama; semua data dashboard di-escape |
 | S-27 | ✅ | Uji semua endpoint admin tanpa login; aksi dicatat |
 | S-28 | ✅ | Log hanya jenis error dan status; pemain menerima pesan umum |
-| S-29 | ✅ | Uji kill switch dan batas harian; peringatan 80% |
+| S-29 | ✅ | Uji kill switch dan batas harian (token AI, pengaman 300 panggilan); peringatan 80% |
 | S-30 | 🟡 | Uji redirect HTTPS, HSTS, CSP. **CSP `/game` belum diuji dengan game web** |
 | S-31 | ✅ | Tidak ada header CORS (diuji) |
 | S-32 | ⬜ | Variabel platform dan 2FA akun: tindakan pemilik |

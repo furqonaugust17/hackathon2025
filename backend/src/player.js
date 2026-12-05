@@ -22,6 +22,8 @@ const MESSAGES = {
   BAD_REQUEST: "Permintaan tidak valid.", SERVER: "Terjadi kesalahan di server.",
 };
 
+const REJECTED = { NO_TEXT: "hasil scan atau teks kurang", TOO_MANY_PAGES: "lebih dari 100 halaman", TEXT_TOO_LONG: "teks terlalu panjang" };
+
 // Business failures are HTTP 200 + {ok:false, code}: renpy.fetch does not expose status codes.
 export const fail = (res, code) => res.json({ ok: false, code, message: MESSAGES[code] ?? MESSAGES.SERVER });
 
@@ -56,7 +58,12 @@ export function playerRouter({ db, ask, cfg }) {
     const { token, web } = req.body ?? {};
     const row = typeof token === "string" && db.get("SELECT * FROM tokens WHERE hash=?", sha256(token.trim()));
     const problem = tokenProblem(row || null);
-    if (problem) { loginFails.hit(req.ip); db.log("login_fail", row?.id ?? null, problem); return fail(res, problem); }
+    if (problem) {
+      loginFails.hit(req.ip);
+      db.log("login_fail", row?.id ?? null, problem);
+      if (loginFails.blocked(req.ip)) db.log("AUTH_BLOCKED", null, "5 percobaan token salah dari satu IP, diblokir sementara");
+      return fail(res, problem);
+    }
     if (!perToken.hit(row.id)) return fail(res, "RATE_LIMIT");
     db.log("login", row.id);
     res.json({ ok: true, ...issue(res, row.id, web === true) });
@@ -101,11 +108,19 @@ export function playerRouter({ db, ask, cfg }) {
   const openSession = (tokenId) => db.get("SELECT * FROM sessions WHERE token_id=? AND status IN ('generating','active')", tokenId);
   const questionsOf = (sid) => db.all("SELECT * FROM questions WHERE session_id=? ORDER BY idx", sid);
 
+  function progress(sessionId) {
+    const qs = questionsOf(sessionId);
+    return `${qs.filter((q) => q.done).length} dari ${qs.length}`;
+  }
   function finishIfDone(sessionId) {
     const qs = questionsOf(sessionId);
     if (!qs.length || qs.some((q) => !q.done)) return;
     const average = qs.reduce((s, q) => s + q.best, 0) / qs.length;
-    db.run("UPDATE sessions SET status='done', average=?, passed=? WHERE id=? AND status='active'", average, average >= LIMITS.passAverage ? 1 : 0, sessionId);
+    const passed = average >= LIMITS.passAverage;
+    if (!db.run("UPDATE sessions SET status='done', average=?, passed=? WHERE id=? AND status='active'", average, passed ? 1 : 0, sessionId).changes) return;
+    const s = db.get("SELECT token_id, created FROM sessions WHERE id=?", sessionId);
+    const cost = db.get("SELECT COALESCE(SUM(cost),0) n FROM events WHERE token_id=? AND at>=? AND type IN ('session','answer')", s.token_id, s.created).n;
+    db.log("SESSION_DONE", s.token_id, `Sidang selesai, ${passed ? "lulus" : "revisi"} (rata-rata ${Math.round(average)})`, 0, { cost, step: progress(sessionId) });
   }
   function close(q) {
     db.run("UPDATE questions SET done=1, shown_at=NULL WHERE id=?", q.id);
@@ -166,7 +181,7 @@ export function playerRouter({ db, ask, cfg }) {
       try {
         code = await handleUpload(req, id, err);
       } catch (e) {
-        db.log("error", id, `upload ${e.name} ${e.code ?? ""}`);
+        db.log("SERVER_ERROR", id, `upload ${e.name} ${e.code ?? ""}`);
         code = "SERVER";
       }
       // clean up and unlock before replying, so an immediate retry is not refused
@@ -184,7 +199,9 @@ export function playerRouter({ db, ask, cfg }) {
     if (!(await hasPdfMagic(req.file.path))) return "NOT_PDF";
     const parsed = await extractText(req.file.path);
     await rm(req.file.path, { force: true });
-    return parsed.text ? create(tokenId, chunk(parsed.text)) : parsed.code;
+    if (parsed.text) return create(tokenId, chunk(parsed.text));
+    db.log(`PDF_${parsed.code}`, tokenId, `Upload PDF ditolak: ${REJECTED[parsed.code] ?? "tidak bisa dibaca"}`, 0, { step: "Belum mulai" });
+    return parsed.code;
   }
 
   async function create(tokenId, chunks) {
@@ -193,18 +210,19 @@ export function playerRouter({ db, ask, cfg }) {
     const sid = randomSecret(16);
     db.run("INSERT INTO sessions(id,token_id,status,created) VALUES(?,?,'generating',?)", sid, tokenId, Date.now());
     try {
-      const questions = await generateQuestions(ask, tokenId, chunks);
+      const meter = {};
+      const questions = await generateQuestions(ask, tokenId, chunks, meter);
       db.tx(() => { // S-09: quota is spent only together with stored questions
         if (!db.run("UPDATE tokens SET used=used+1 WHERE id=? AND used<quota AND revoked=0", tokenId).changes) throw Object.assign(new Error(), { code: "QUOTA" });
         if (!db.run("UPDATE sessions SET status='active' WHERE id=? AND status='generating'", sid).changes) throw Object.assign(new Error(), { code: "BAD_REQUEST" });
         db.run("INSERT INTO documents VALUES(?,?,?)", sid, JSON.stringify(chunks), Date.now());
         questions.forEach((q, i) => db.run("INSERT INTO questions(id,session_id,idx,data) VALUES(?,?,?,?)", randomSecret(16), sid, i, JSON.stringify(q)));
       });
-      db.log("session", tokenId);
+      db.log("session", tokenId, "Pertanyaan selesai dibuat", 0, { cost: meter.aiTokens, step: `0 dari ${questions.length}` });
     } catch (e) {
       db.run("UPDATE sessions SET status='failed' WHERE id=? AND status='generating'", sid);
       if (!MESSAGES[e.code]) throw e;
-      if (e.code === "LLM_FAIL") db.log("gen_fail", tokenId);
+      if (e.code === "LLM_FAIL") db.log("gen_fail", tokenId, "Pembuatan pertanyaan gagal, kuota tidak dipotong", 0, { step: "Belum mulai" });
       return e.code;
     }
   }
@@ -221,8 +239,9 @@ export function playerRouter({ db, ask, cfg }) {
   async function grade(tokenId, q, answer) {
     const chunks = JSON.parse(db.get("SELECT chunks FROM documents WHERE session_id=?", q.session_id).chunks);
     let result;
+    const meter = {};
     try {
-      result = await gradeAnswer(ask, tokenId, JSON.parse(q.data), chunks, answer);
+      result = await gradeAnswer(ask, tokenId, JSON.parse(q.data), chunks, answer, meter);
     } catch (e) {
       // an AI failure costs neither an attempt nor time
       db.run("UPDATE questions SET shown_at=? WHERE id=? AND done=0", Date.now(), q.id);
@@ -233,6 +252,7 @@ export function playerRouter({ db, ask, cfg }) {
       db.run("INSERT INTO answers VALUES(?,?,?,?)", q.id, answer, JSON.stringify(result), Date.now());
       db.run("UPDATE questions SET attempts=attempts+1, best=MAX(best,?), shown_at=NULL, done=(? >= ? OR attempts+1 >= ?) WHERE id=?",
         result.score, result.score, LIMITS.correct, 1 + LIMITS.retries, q.id);
+      db.log("answer", tokenId, `Menjawab pertanyaan, hasil ${result.verdict}`, 0, { cost: meter.aiTokens, step: progress(q.session_id) });
       finishIfDone(q.session_id);
     });
     return result;
@@ -274,7 +294,7 @@ export function playerRouter({ db, ask, cfg }) {
 
   router.use((_req, res) => fail(res, "BAD_REQUEST"));
   router.use((err, req, res, _next) => {
-    db.log("error", req.token?.id ?? null, `api ${err.name} ${err.code ?? err.status ?? ""}`);
+    db.log("SERVER_ERROR", req.token?.id ?? null, `api ${err.name} ${err.code ?? err.status ?? ""}`);
     fail(res, err.status && err.status < 500 ? "BAD_REQUEST" : "SERVER");
   });
   return router;
