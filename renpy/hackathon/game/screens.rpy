@@ -298,19 +298,16 @@ screen navigation():
 
         spacing gui.navigation_spacing
 
+        ## Tanpa Save/Load: posisi sidang disimpan di server, bukan di berkas simpanan.
         if main_menu:
 
-            textbutton _("Start") action Start()
+            textbutton _("Mulai Sidang") action Start()
 
         else:
 
-            textbutton _("History") action ShowMenu("history")
+            textbutton _("Riwayat") action ShowMenu("history")
 
-            textbutton _("Save") action ShowMenu("save")
-
-        textbutton _("Load") action ShowMenu("load")
-
-        textbutton _("Preferences") action ShowMenu("preferences")
+        textbutton _("Pengaturan") action ShowMenu("preferences")
 
         if _in_replay:
 
@@ -318,20 +315,20 @@ screen navigation():
 
         elif not main_menu:
 
-            textbutton _("Main Menu") action MainMenu()
+            textbutton _("Menu Utama") action MainMenu()
 
-        textbutton _("About") action ShowMenu("about")
+        textbutton _("Tentang") action ShowMenu("about")
 
         if renpy.variant("pc") or (renpy.variant("web") and not renpy.variant("mobile")):
 
             ## Help isn't necessary or relevant to mobile devices.
-            textbutton _("Help") action ShowMenu("help")
+            textbutton _("Bantuan") action ShowMenu("help")
 
         if renpy.variant("pc"):
 
             ## The quit button is banned on iOS and unnecessary on Android and
             ## Web.
-            textbutton _("Quit") action Quit(confirm=not main_menu)
+            textbutton _("Keluar") action Quit(confirm=not main_menu)
 
 
 style navigation_button is gui_button
@@ -357,25 +354,23 @@ screen main_menu():
     tag menu
 
     add gui.main_menu_background
+    add "gradasi-kiri"
 
-    ## This empty frame darkens the main menu.
-    frame:
-        style "main_menu_frame"
+    vbox:
+        style "menu_kolom"
 
-    ## The use statement includes another screen inside this one. The actual
-    ## contents of the main menu are in the navigation screen.
-    use navigation
+        text "Sidang Panic!!" style "menu_judul"
+        text _("Latihan sidang skripsi dan proposal bersama penguji AI") style "menu_sub"
 
-    if gui.show_name:
+        null height 30
 
-        vbox:
-            style "main_menu_vbox"
+        textbutton _("Mulai Sidang") style "menu_tombol_utama" action Start()
+        textbutton _("Pengaturan") style "menu_tombol" action ShowMenu("preferences")
+        textbutton _("Tentang") style "menu_tombol" action ShowMenu("about")
 
-            text "[config.name!t]":
-                style "main_menu_title"
-
-            text "[config.version]":
-                style "main_menu_version"
+        ## Android dan iOS tidak memakai tombol keluar.
+        if renpy.variant("pc"):
+            textbutton _("Keluar") style "menu_tombol" action Quit(confirm=False)
 
 
 style main_menu_frame is empty
@@ -476,7 +471,7 @@ screen game_menu(title, scroll=None, yinitial=0.0, spacing=0):
 
     use navigation
 
-    textbutton _("Return"):
+    textbutton _("Kembali"):
         style "return_button"
 
         action Return()
@@ -553,7 +548,7 @@ screen about():
     ## This use statement includes the game_menu screen inside this one. The
     ## vbox child is then included inside the viewport inside the game_menu
     ## screen.
-    use game_menu(_("About"), scroll="viewport"):
+    use game_menu(_("Tentang"), scroll="viewport"):
 
         style_prefix "about"
 
@@ -735,7 +730,7 @@ screen preferences():
 
     tag menu
 
-    use game_menu(_("Preferences"), scroll="viewport"):
+    use game_menu(_("Pengaturan"), scroll="viewport"):
 
         vbox:
 
@@ -746,16 +741,16 @@ screen preferences():
 
                     vbox:
                         style_prefix "radio"
-                        label _("Display")
-                        textbutton _("Window") action Preference("display", "window")
-                        textbutton _("Fullscreen") action Preference("display", "fullscreen")
+                        label _("Tampilan")
+                        textbutton _("Jendela") action Preference("display", "window")
+                        textbutton _("Layar penuh") action Preference("display", "fullscreen")
 
                 vbox:
                     style_prefix "check"
-                    label _("Skip")
-                    textbutton _("Unseen Text") action Preference("skip", "toggle")
-                    textbutton _("After Choices") action Preference("after choices", "toggle")
-                    textbutton _("Transitions") action InvertSelected(Preference("transitions", "toggle"))
+                    label _("Lewati")
+                    textbutton _("Teks belum dibaca") action Preference("skip", "toggle")
+                    textbutton _("Setelah pilihan") action Preference("after choices", "toggle")
+                    textbutton _("Transisi") action InvertSelected(Preference("transitions", "toggle"))
 
                 ## Additional vboxes of type "radio_pref" or "check_pref" can
                 ## be added here, to add additional creator-defined preferences.
@@ -768,35 +763,35 @@ screen preferences():
 
                 vbox:
 
-                    label _("Text Speed")
+                    label _("Kecepatan teks")
 
                     bar value Preference("text speed")
 
-                    label _("Auto-Forward Time")
+                    label _("Jeda maju otomatis")
 
                     bar value Preference("auto-forward time")
 
                 vbox:
 
                     if config.has_music:
-                        label _("Music Volume")
+                        label _("Volume musik")
 
                         hbox:
                             bar value Preference("music volume")
 
                     if config.has_sound:
 
-                        label _("Sound Volume")
+                        label _("Volume efek suara")
 
                         hbox:
                             bar value Preference("sound volume")
 
                             if config.sample_sound:
-                                textbutton _("Test") action Play("sound", config.sample_sound)
+                                textbutton _("Coba") action Play("sound", config.sample_sound)
 
 
                     if config.has_voice:
-                        label _("Voice Volume")
+                        label _("Volume suara")
 
                         hbox:
                             bar value Preference("voice volume")
@@ -807,7 +802,7 @@ screen preferences():
                     if config.has_music or config.has_sound or config.has_voice:
                         null height gui.pref_spacing
 
-                        textbutton _("Mute All"):
+                        textbutton _("Bisukan semua"):
                             action Preference("all mute", "toggle")
                             style "mute_all_button"
 
@@ -1620,3 +1615,118 @@ style slider_vbox:
 style slider_slider:
     variant "small"
     xsize 900
+
+
+## Gaya menu (sama dengan halaman unggah: ungu tua, kuning, font Lilita One) ##
+
+define menu_kuning = "#ffd60a"
+define menu_ungu = "#1a0b2e"
+define menu_font = "fonts/LilitaOne.ttf"
+
+style menu_kolom is vbox:
+    xpos 110
+    yalign 0.5
+    spacing 16
+    xmaximum 760
+
+style menu_judul is text:
+    font menu_font
+    size 130
+    color menu_kuning
+    outlines [(6, menu_ungu, 0, 0)]
+
+style menu_sub is text:
+    size 32
+    color "#ffffff"
+    outlines [(3, menu_ungu, 0, 0)]
+
+style menu_tombol_utama is button:
+    background Solid(menu_kuning)
+    hover_background Solid("#ffe766")
+    padding (44, 16)
+    xminimum 440
+style menu_tombol_utama_text is button_text:
+    font menu_font
+    size 46
+    color menu_ungu
+    hover_color menu_ungu
+
+style menu_tombol is button:
+    background Solid("#1a0b2ecc")
+    hover_background Solid("#3a0d6bee")
+    padding (44, 14)
+    xminimum 440
+style menu_tombol_text is button_text:
+    font menu_font
+    size 38
+    color "#ffffff"
+    hover_color menu_kuning
+
+style menu_judul:
+    variant "mobile"
+    size 150
+style menu_sub:
+    variant "mobile"
+    size 38
+style menu_tombol_utama:
+    variant "mobile"
+    padding (56, 24)
+    xminimum 560
+style menu_tombol_utama_text:
+    variant "mobile"
+    size 56
+style menu_tombol:
+    variant "mobile"
+    padding (56, 22)
+    xminimum 560
+style menu_tombol_text:
+    variant "mobile"
+    size 48
+
+## Menu permainan (Pengaturan, Tentang, Riwayat) memakai warna dan font yang sama.
+
+style game_menu_outer_frame:
+    background Solid("#1a0b2ed9")
+
+style navigation_button_text:
+    font menu_font
+    size 40
+    idle_color "#ffffff"
+    hover_color menu_kuning
+    selected_color menu_kuning
+    insensitive_color "#ffffff55"
+
+style game_menu_label_text:
+    font menu_font
+    color menu_kuning
+
+style pref_label_text:
+    font menu_font
+    color menu_kuning
+
+style about_label_text:
+    font menu_font
+    color menu_kuning
+
+style radio_button_text:
+    hover_color menu_kuning
+    selected_color menu_kuning
+style check_button_text:
+    hover_color menu_kuning
+    selected_color menu_kuning
+style slider_button_text:
+    hover_color menu_kuning
+style mute_all_button_text:
+    hover_color menu_kuning
+    selected_color menu_kuning
+
+style slider:
+    base_bar None
+    left_bar Solid(menu_kuning)
+    right_bar Solid("#ffffff33")
+    thumb Solid("#ffffff", xsize=14)
+    ysize 34
+
+style navigation_button_text:
+    variant "mobile"
+    size 54
