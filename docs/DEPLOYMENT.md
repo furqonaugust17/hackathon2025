@@ -27,7 +27,7 @@ Paket Free: proyek dijeda setelah 1 minggu sepi, tanpa backup otomatis, maksimal
 
 ## 3. Vercel
 
-1. Impor repo; **Root Directory: `backend`**. Framework: Other. `vercel.json` sudah mengatur build, fungsi, header, dan cron.
+1. Impor repo; **Root Directory: `backend`**. Framework: Other (dipaksa `"framework": null` di `vercel.json`; tanpa itu Vercel mengira proyek Express dan gagal "No entrypoint found"). `vercel.json` sudah mengatur build, fungsi, header, dan cron.
 2. Environment variables (Production dan Preview **terpisah**; Preview memakai proyek Supabase pengembangan dan rahasia berbeda): lihat `backend/.env.example`. Wajib: `DATABASE_URL`, `LLM_*`, `R2_*`, `CRON_SECRET`, `NODE_ENV=production`, `TRUST_PROXY=1`.
 3. Aktifkan Deployment Protection untuk Preview. **[VERIFIKASI]** caranya di akun Anda.
 4. `maxDuration` fungsi di `vercel.json` adalah 300 detik. Batas sebenarnya akun Anda **belum diverifikasi**: bila lebih kecil dari lama pembuatan soal (timeout LLM 100 detik x 2 percobaan), turunkan nilainya dan perkecil timeout di `src/quiz.js`.
