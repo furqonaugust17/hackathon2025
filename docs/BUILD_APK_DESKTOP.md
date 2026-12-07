@@ -9,6 +9,6 @@ Belum dibangun atau diuji.
 5. Desktop: **Build Distributions**.
 6. Bagikan dari satu sumber resmi (S-39):
    ```bash
-   sha256sum hackathon-*.apk hackathon-*.zip > SHA256SUMS.txt
+   sha256sum SidangPanic-*.apk SidangPanic-*.zip > SHA256SUMS.txt
    ```
 7. Uji di perangkat asli: login, buka browser untuk upload, kembali ke game (polling tiap 5 detik), keyboard tidak menutupi kotak jawaban, tutup aplikasi lalu lanjutkan sidang.

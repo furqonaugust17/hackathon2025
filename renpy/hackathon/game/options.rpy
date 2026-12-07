@@ -157,7 +157,7 @@ define gui.about = _p("""
 ## distribution. This must be ASCII-only, and must not contain spaces, colons,
 ## or semicolons.
 
-define build.name = "hackathon"
+define build.name = "SidangPanic"
 
 ## Membuat updates.json, updates.ecdsa, dan rpu/ untuk pembaru desktop (lihat pembaruan.rpy).
 ## Kunci tanda tangan update.pem dibuat launcher di folder proyek: jangan di-commit, cadangkan.
