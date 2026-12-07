@@ -195,8 +195,9 @@ export function playerRouter({ db, ask, cfg, storage }) {
     if (size > LIMITS.fileBytes) return fail(res, "FILE_TOO_BIG");
     const blocked = await blocker(id, true);
     if (blocked) return fail(res, blocked);
-    // unggahan lama yang tidak selesai tidak boleh menahan yang baru
-    for (const u of await db.all("UPDATE uploads SET status='failed' WHERE token_id=? AND status IN ('pending','processing') AND expires<? RETURNING id", id, ts(Date.now())))
+    // unggahan lama yang tidak selesai tidak boleh menahan yang baru: 'pending' berarti PUT browser gagal atau
+    // ditinggalkan, jadi diganti; 'processing' (sedang dibaca server) tetap menahan sampai kedaluwarsa
+    for (const u of await db.all("UPDATE uploads SET status='failed' WHERE token_id=? AND (status='pending' OR (status='processing' AND expires<?)) RETURNING id", id, ts(Date.now())))
       await storage.del(u.id).catch(() => {});
     const key = randomSecret(16); // S-42: kunci acak, nama file asli tidak dipakai (S-17)
     try {
