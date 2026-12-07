@@ -91,8 +91,7 @@ function aturVersi(versi) {
   writeFileSync(OPTIONS, baru); // BOM ikut terbaca dan tertulis apa adanya
   if (existsSync(ANDROID_JSON)) {
     const a = JSON.parse(readFileSync(ANDROID_JSON, "utf8"));
-    a.version = versi;
-    a.numeric_version = (Number(a.numeric_version) || 0) + 1; // Android menolak APK dengan versionCode yang tidak naik
+    a.version = versi; // versionCode diisi RAPT dari waktu build (selalu naik), numeric_version tidak perlu diubah
     writeFileSync(ANDROID_JSON, JSON.stringify(a, null, 4) + "\n");
   }
 }

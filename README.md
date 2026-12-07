@@ -60,8 +60,9 @@ Versi di bawah `min` ditolak server (HTTP 426) dan game hanya menampilkan tombol
 3. Di Vercel, isi `UPDATE_MANIFEST_URL=https://sidang-panic-update.furqonaugust.id/latest.json`.
 4. Kunci tanda tangan pembaruan: buka launcher Ren'Py, pilih proyek `hackathon`, **Build Distributions**.
    Launcher membuat `renpy/hackathon/update.pem`. Langsung cadangkan (lihat di bawah).
-5. Konfigurasi Android rilis (`renpy/hackathon/android.json`) lewat launcher: Android, Configure. Nama paket
-   rilis belum diputuskan; build uji memakai `com.sidangpanic.uji`. Nama paket tidak bisa diganti setelah rilis.
+5. Konfigurasi Android rilis ada di `renpy/hackathon/android.json`: paket `id.furqonaugust.sidangpanic`
+   (tidak bisa diganti setelah rilis), nama "Sidang Panic!!", landscape, tanpa Google Play. Ikon `.exe` Windows
+   dari `renpy/hackathon/icon.ico`.
 6. Buat `backend/.env.rilis` (tidak di-commit, tertangkap pola `.env.*`):
 
    ```
@@ -82,7 +83,7 @@ Versi di bawah `min` ditolak server (HTTP 426) dan game hanya menampilkan tombol
 3. Coba dulu tanpa mengunggah: `cd backend && npm run rilis -- 1.1.0 --coba`.
 4. Rilis: `npm run rilis -- 1.1.0`. Tambahkan `--min 1.1.0` bila versi lama tidak boleh dipakai lagi
    (misalnya API berubah), atau `--tanpa-android`. Skrip ini:
-   - menaikkan `config.version` (dan `version` serta `numeric_version` di `android.json`),
+   - menaikkan `config.version` dan `version` di `android.json` (versionCode Android diisi RAPT dari waktu build),
    - build Windows, Linux (beserta `updates.json`, `updates.ecdsa`, `rpu/`) dan APK,
    - menghitung SHA-256, mengunggah berkas, lalu menulis `latest.json` **paling akhir**.
 5. Commit perubahan `config.version` dan `android.json` yang dibuat skrip.
@@ -110,7 +111,7 @@ Tiga berkas di `renpy/hackathon/` tidak masuk repo (`.gitignore`) dan tidak ikut
 | Berkas | Bila hilang |
 |---|---|
 | `update.pem` | Game desktop yang sudah terpasang menolak pembaruan baru (tanda tangan tidak cocok). Pemain harus mengunduh ulang manual. |
-| `android.keystore`, `bundle.keystore` | APK baru tidak bisa dipasang di atas versi lama. Pemain harus menghapus aplikasi dulu. **Jangan pernah membuat ulang.** |
+| `android.keystore`, `bundle.keystore` | APK baru tidak bisa dipasang di atas versi lama. Pemain harus menghapus aplikasi dulu. **Jangan pernah membuat ulang.** Sertifikat yang benar: `CN=Penjaga Bumi`, SHA-256 `55ecb0ae320d047e104bd30aafe352ee90b9c8c45634ad903c567ec66a5895d4` (cek: `apksigner verify --print-certs <apk>`). |
 
 Simpan terenkripsi di dua tempat terpisah (misalnya pengelola kata sandi dan diska luring):
 
