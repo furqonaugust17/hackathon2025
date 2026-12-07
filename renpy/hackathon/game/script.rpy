@@ -91,17 +91,17 @@ label start:
     
     louisa "MUATAMUU sidang DOANG{w=1.0} penentu hidup gw ini."
     
-    louisa "kenalin—gw Louisa, mahasiswa semester---, {w=1.0} gausa dibahas deh, ga mood."
+    louisa "kenalin—gw Louisa, mahasiswa semester---, {w=1.0} gausa dibahas deh, lagi males."
     hide louisa-sombong
     show louisa-nangis at posisi_mc,idle_mc
-    louisa "harusnya sih udah kelar war sama revisi… tapi kenyataannya revisi yang nge-war gw duluan."
+    louisa "harusnya sih udah kelar perang sama revisi… tapi kenyataannya revisi yang nyerang gw duluan."
     hide louisa-nangis
     show louisa-netral at posisi_mc,idle_mc
     louisa "Hidup gw aman, damai sampe dosen bilang.."
     hide louisa-netral
     show louisa-sombong at posisi_mc,idle_mc
     louisa "‘ini rivisinyi gimping kik’"
-    louisa "Halahhh bullshit banget kayak mantan.."
+    louisa "Halahhh omong kosong banget kayak mantan.."
     hide louisa-sombong
    
 
@@ -140,14 +140,14 @@ label opening_sidang:
     dospem "Pertama, setiap pertanyaan ada waktunya. Kalau lewat, ya dianggap nggak jawab."
     hide teddy-santai
     show teddy-kecewa at right,posisi_dosen
-    dospem "Kedua, ketik jawabanmu sendiri, maksimal 400 karakter. Salah dikit, respect penguji turun—mirip real life lah."
+    dospem "Kedua, ketik jawabanmu sendiri, maksimal 400 karakter. Salah dikit, rasa hormat penguji turun—persis seperti sidang sungguhan."
     hide teddy-kecewa
     show teddy-senang at right,posisi_dosen
-    dospem "Ketiga, penguji bisa muncul dan nanya tiba-tiba. Anggap saja miniboss random spawn."
+    dospem "Ketiga, penguji lain bisa muncul dan bertanya tiba-tiba. Jadi tetap waspada."
     hide teddy-senang
     
     show teddy-santai at right,posisi_dosen
-    dospem "Keempat, nggak ada skip. Ini sidang, bukan visual novel."
+    dospem "Keempat, nggak ada jalan pintas. Ini sidang, bukan sekadar cerita."
     dospem "Kalau semua jelas, dengan ini sidang saya nyatakan dibuka."
     hide teddy-santai
 

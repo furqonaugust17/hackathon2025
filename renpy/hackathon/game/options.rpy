@@ -33,7 +33,7 @@ screen respect_bar():
         yminimum 40
         has vbox
         spacing 2
-        text "Respect Bar" size 20 color "#efefef" xalign 0.5
+        text "Rasa Hormat Penguji" size 20 color "#efefef" xalign 0.5
         bar:
             value respect
             range max_respect
@@ -54,7 +54,7 @@ screen confidence_bar():
         spacing 2
 
         # Teks di atas bar
-        text "Confidence Bar" size 20 color "#efefef" xalign 0.5
+        text "Rasa Percaya Diri" size 20 color "#efefef" xalign 0.5
 
         # Bar itu sendiri
         bar:
@@ -128,7 +128,7 @@ transform posisi_dosen:
 ##
 ## The _() surrounding the string marks it as eligible for translation.
 
-define config.name = _("hackathon")
+define config.name = _("Sidang Panic!!")
 
 
 ## Determines if the title given above is shown on the main menu screen. Set
@@ -140,6 +140,9 @@ define gui.show_name = True
 ## The version of the game.
 
 define config.version = "1.0"
+
+## Semua teks bawaan Ren'Py (konfirmasi, notifikasi) memakai terjemahan di tl/indonesian.
+define config.language = "indonesian"
 
 
 ## Text that is placed on the game's about screen. Place the text between the
