@@ -13,5 +13,6 @@ export function build(env = process.env) {
   const storage = r2.accountId && r2.accessKeyId && r2.secretAccessKey && r2.bucket ? r2Storage(r2)
     : new Proxy({}, { get: () => async () => { throw Object.assign(new Error("R2 belum dikonfigurasi"), { code: "R2_OFF" }); } });
   if (!cfg.llm.baseURL || !cfg.llm.model) console.warn("LLM_BASE_URL / LLM_MODEL belum diisi: pembuatan soal akan gagal.");
+  if (cfg.production && cfg.llm.baseURL && !cfg.llm.baseURL.startsWith("https://")) console.warn("LLM_BASE_URL bukan HTTPS: API key dan isi dokumen lewat jaringan tanpa enkripsi (S-52).");
   return { cfg, db, app: createApp({ db, cfg, client: openaiClient(cfg.llm), storage }) };
 }

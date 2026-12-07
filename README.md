@@ -14,15 +14,17 @@ Visual novel (Ren'Py) tempat mahasiswa berlatih sidang: upload skripsi, proposal
 
 ## Menjalankan
 
-Butuh Node.js >= 24.7.
+Butuh Node.js >= 24.7, Docker (Postgres uji), dan akun Supabase + Cloudflare R2 + Vercel untuk produksi.
 
 ```bash
 cd backend
 npm ci
-cp .env.example .env        # isi LLM_BASE_URL, LLM_API_KEY, LLM_MODEL
-npm run create-admin -- nama
-npm start                   # http://localhost:3000  (admin: /admin)
+bash scripts/test-db.sh start   # Postgres lokal untuk uji
 npm test
+cp .env.example .env            # isi DATABASE_URL, LLM_*, R2_* (DATABASE_SSL=off untuk Postgres lokal)
+npm run migrate
+npm run create-admin -- nama
+npm start                       # http://localhost:3000  (admin: /admin)
 ```
 
 ## Struktur
@@ -31,7 +33,7 @@ npm test
 backend/   server Node.js, halaman upload, dashboard, uji
 renpy/     game Ren'Py
 docs/      dokumentasi
-docker-compose.yml   app + 9router
+docker-compose.yml   cara lama (SQLite + 9router), disimpan
 ```
 
 ## Dokumentasi
@@ -42,11 +44,12 @@ docker-compose.yml   app + 9router
 | [API](docs/API.md) | endpoint dan kode kegagalan |
 | [Pengembangan](docs/PENGEMBANGAN.md) | menjalankan lokal, branch |
 | [Game](docs/GAME.md) | skrip Ren'Py dan daftar uji manual |
-| [Deployment](docs/DEPLOYMENT.md) | build web, Railway/VPS, 9router, backup |
+| [Deployment](docs/DEPLOYMENT.md) | Vercel, Supabase, R2, 9router, backup |
+| [Migrasi Vercel](docs/MIGRASI_VERCEL.md) | status fase M0-M7, penyimpangan, yang belum diverifikasi |
 | [APK dan desktop](docs/BUILD_APK_DESKTOP.md) | build dan distribusi |
 | [Admin](docs/ADMIN.md) | akun dan dashboard |
 | [Insiden](docs/INSIDEN.md) | langkah darurat |
 | [Privasi](docs/PRIVASI.md) | data yang disimpan, UU PDP |
-| [Security checklist](docs/SECURITY_CHECKLIST.md) | status S-01 sampai S-39 |
+| [Security checklist](docs/SECURITY_CHECKLIST.md) | status S-01 sampai S-55 |
 | [Laporan pengerjaan](docs/LAPORAN_PENGERJAAN.md) | status fase dan langkah berikutnya |
 | [Rencana update](docs/RENCANA_UPDATE.md) | rencana asli |
