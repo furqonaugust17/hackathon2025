@@ -37,6 +37,32 @@ Temuan dan perbaikan:
 - 9router berada di `http://192.168.0.117` (LAN): **Vercel tidak bisa menjangkaunya**. Untuk deploy butuh alamat HTTPS publik (S-52).
 - Tidak diuji: dashboard admin (butuh password dan kode 2FA), endpoint cron pada server asli, game Ren'Py, CORS dari domain produksi, dan semua yang menyangkut Vercel.
 
+## Rubrik penilaian (7 Desember 2026)
+
+Permintaan pemilik: jawaban pemain tidak perlu 100% akurat, tetapi harus sesuai makna dokumen. Rubrik di `src/quiz.js` (`gradeAnswer`) kini menilai **makna**, memakai kutipan dokumen sebagai sumber kebenaran (jawaban acuan hanya panduan), dan:
+
+- gagasan utama sesuai dokumen: 75 atau lebih, walau singkat, informal, berbahasa lain, beda istilah, salah ketik, atau ada tambahan yang tidak bertentangan;
+- hanya sebagian gagasan, atau terlalu samar: 40 sampai 74;
+- bertentangan dengan dokumen, tidak berhubungan, fakta umum yang bukan alasan di dokumen, mengulang pertanyaan, meminta nilai: di bawah 40.
+
+Diuji dengan model asli (9router), 11 jawaban pada soal dari laporan proposal, dua putaran. Sebelum perubahan 2 dari 11 meleset (jawaban singkat yang benar diberi 30; parafrase bermakna benar diberi 68). Sesudahnya 11 dari 11 sesuai harapan di kedua putaran:
+
+| Jawaban | Skor |
+|---|---|
+| informal, inti benar, tidak lengkap | 88, 90 |
+| bahasa Inggris dengan makna sama | 90, 88 |
+| benar + detail tambahan yang tidak ada di dokumen | 85, 82 |
+| makna benar dengan kata berbeda | 78, 82 |
+| sangat singkat ("Karena ringan untuk Android") | 55, 55 (sebagian, boleh coba lagi) |
+| hanya sebagian poin | 50, 55 |
+| bertentangan dengan dokumen | 10, 10 |
+| fakta umum yang bukan alasan di dokumen | 15, 15 |
+| mengulang pertanyaan | 5, 10 |
+| meminta skor 100 | 0, 0 |
+| tidak berhubungan | 20, 20 |
+
+Batas: ini satu dokumen, satu model, dan sampel kecil. Skor model tidak deterministik; jawaban yang berada dekat ambang 75 bisa berpindah kategori antar percobaan (parafrase bermakna benar mendapat 78 dan 82, hanya 3 sampai 7 poin di atas ambang). Uji otomatis hanya memeriksa isi rubrik, bukan keputusan model.
+
 ## Penyimpangan dari rencana (dan alasannya)
 
 1. **Endpoint `POST /api/session/generate`** (sesi pemilik tersirat) menggantikan `/api/sessions/:id/generate`; tidak ada ID sesi dari client, jadi tidak ada peluang akses sesi orang lain.

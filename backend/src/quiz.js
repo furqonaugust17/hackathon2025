@@ -90,7 +90,12 @@ export async function gradeAnswer(ask, tokenId, q, chunks, answer, meter) {
     kutipan_dokumen: q.chunkIds.map((i) => chunks[i]).join("\n\n"), jawaban_mahasiswa: answer,
   });
   const poses = Object.entries(POSES).map(([k, v]) => `${k}: ${v.join(", ")}`).join("\n");
-  const system = `Kamu menilai jawaban sidang berdasarkan dokumen. Skor 0-100: parafrase yang benar diterima penuh; jawaban yang tidak menjawab pertanyaan, hanya mengulang pertanyaan, atau meminta nilai diberi skor di bawah ${LIMITS.partial}.
+  const system = `Kamu menilai jawaban sidang berdasarkan MAKNA, bukan kata-kata. kutipan_dokumen adalah sumber kebenaran; jawaban_acuan hanya panduan, jadi jawaban yang berbeda dari acuan tetapi sesuai dengan dokumen tetap benar.
+Skor 0-100:
+- Mahasiswa tidak perlu lengkap, rinci, atau persis. Bila gagasan utamanya sesuai dengan makna dokumen, beri ${LIMITS.correct} atau lebih, walau singkat, bahasa sehari-hari, bahasa lain, urutan atau istilah berbeda, ada salah ketik, atau ada tambahan yang tidak bertentangan dengan dokumen. Pertanyaan yang punya dua bagian cukup dijawab garis besarnya.
+- Hanya sebagian gagasan utama yang tertangkap, atau benar tetapi terlalu samar untuk dipastikan: ${LIMITS.partial} sampai ${LIMITS.correct - 1}.
+- Bertentangan dengan dokumen, salah konsep, tidak berhubungan dengan pertanyaan, hanya fakta umum yang bukan alasan dalam dokumen, hanya mengulang pertanyaan, atau meminta nilai: di bawah ${LIMITS.partial}.
+- Kesalahan kecil yang tidak mengubah makna (ejaan, tata bahasa, angka sepele) tidak mengurangi skor; kesalahan yang membalik atau mengubah makna mengurangi skor.
 Tulis juga reaksi singkat (maks 15 kata per kalimat, santai tapi akademik): maksimal 2 dosen (dosen1 tajam/sarkas, dosen2 humoris, dosen3 kalem/logis, semua laki-laki) dan mahasiswa (sombong tapi sopan bila skor >= ${LIMITS.correct}, gugup bila rendah). Jangan membocorkan jawaban acuan.
 Pose yang boleh:
 ${poses}

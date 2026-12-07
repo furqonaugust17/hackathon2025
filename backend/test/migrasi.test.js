@@ -244,3 +244,12 @@ test("kutipan benar tetapi nomor chunk salah dari model: diterima dan nomornya d
   await s.extract(c2, makePdf(lines));
   assert.equal((await s.post(c2, "/api/session/generate")).code, "LLM_FAIL");
 });
+
+test("rubrik penilaian: berdasarkan makna dokumen, bukan kata-kata, dengan ambang yang sama", async (t) => {
+  const s = await setup(t);
+  const cred = await s.login();
+  await s.upload(cred);
+  await s.answer(cred, (await s.session(cred)).question.id, "jawaban");
+  const system = s.llm.calls.at(-1).messages[0].content;
+  for (const text of ["MAKNA, bukan kata-kata", "kutipan_dokumen adalah sumber kebenaran", "75 atau lebih", "40 sampai 74", "di bawah 40", "tidak perlu lengkap"]) assert.ok(system.includes(text), text);
+});
