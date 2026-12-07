@@ -15,6 +15,28 @@ Branch `feat/migrasi-vercel` (dari `feat/rilis-web`), belum di-push. Rencana: `R
 | M6 keamanan | 🟡 | Lihat S-45..S-55. |
 | M7 uji | 🟡 | Uji otomatis daftar rencana: lulus semua yang bisa tanpa platform. Uji platform, koneksi lambat, Supabase dijeda, dan uji coba pemain belum. |
 
+## Uji pada layanan asli (7 Desember 2026)
+
+Server dijalankan **lokal** (`localhost:3100`) dengan `.env` berisi Supabase (Singapura, pooler 6543, role `sidang_app`), R2, dan 9router di LAN. Bukan di Vercel. PDF uji: laporan proposal 27 ribu karakter (21 chunk).
+
+| Langkah | Hasil | Waktu |
+|---|---|---|
+| login, state | ok | 0,8 dtk, 0,7-2,3 dtk |
+| `uploads/init` + PUT ke R2 | ok, HTTP 200 | sekitar 1 dtk |
+| `uploads/complete` (unduh, ekstrak, hapus objek) | ok | sekitar 2 dtk |
+| `session/generate` (5 soal) | ok | **22 dtk** (satu panggilan LLM sekitar 20 dtk, 10,9 ribu token) |
+| `answer` (penilaian) | ok | **5,7 dtk** |
+
+Temuan dan perbaikan:
+
+- **Pembuatan soal gagal pada sekitar separuh percobaan** (`LLM_BAD_JSON`). Penyebab: model mengutip kalimat yang benar ada di dokumen tetapi menyebut nomor chunk yang salah, lalu validasi menolak seluruh jawaban. Perbaikan di `src/quiz.js`: kutipan diverifikasi terhadap seluruh dokumen (huruf dan angka saja, tanda baca dan spasi diabaikan), nomor chunk dihitung ulang dari letak kutipan karena penilai memakainya sebagai bukti. Kutipan yang tidak ada di dokumen tetap ditolak. Uji regresi ditambahkan; 36 uji lulus.
+- R2 asli menegakkan tanda tangan `Content-Type` dan `Content-Length` (403 bila berbeda). Bucket kosong setelah unggahan gagal maupun berhasil.
+- Dengan 22 dtk + 5,7 dtk, `maxDuration: 300` jauh lebih longgar dari kebutuhan; batas terburuk (2 percobaan x timeout 100 dtk) tetap perlu dicek terhadap batas akun Vercel.
+- Pembuatan soal setelah perbaikan hanya dicoba satu kali (berhasil). Tingkat keberhasilannya belum diukur dari banyak percobaan.
+- Penilaian jawaban uji: skor 15 untuk jawaban umum, wajar; kualitas penilaian belum dinilai.
+- 9router berada di `http://192.168.0.117` (LAN): **Vercel tidak bisa menjangkaunya**. Untuk deploy butuh alamat HTTPS publik (S-52).
+- Tidak diuji: dashboard admin (butuh password dan kode 2FA), endpoint cron pada server asli, game Ren'Py, CORS dari domain produksi, dan semua yang menyangkut Vercel.
+
 ## Penyimpangan dari rencana (dan alasannya)
 
 1. **Endpoint `POST /api/session/generate`** (sesi pemilik tersirat) menggantikan `/api/sessions/:id/generate`; tidak ada ID sesi dari client, jadi tidak ada peluang akses sesi orang lain.
