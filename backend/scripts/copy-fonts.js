@@ -5,3 +5,5 @@ for (const f of ["inter", "space-grotesk"]) {
   mkdirSync(`public/fonts/${f}`, { recursive: true });
   cpSync(`node_modules/@fontsource/${f}/files`, `public/fonts/${f}`, { recursive: true });
 }
+// Figtree dan Lilita One (halaman unggah): hanya berkas yang dipakai style.css, disimpan di backend/fonts (lisensi OFL ikut)
+cpSync("fonts", "public/fonts", { recursive: true });
