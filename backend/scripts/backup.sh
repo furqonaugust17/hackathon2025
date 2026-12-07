@@ -7,7 +7,7 @@ set -euo pipefail
 : "${DATABASE_URL:?isi DATABASE_URL}" "${BACKUP_PASSPHRASE:?isi BACKUP_PASSPHRASE}"
 dir="${1:-backups}"; mkdir -p "$dir"
 file="$dir/sidang-$(date -u +%Y%m%d-%H%M%S).sql.enc"
-pg_dump "$DATABASE_URL" --no-owner --no-privileges \
+${PG_DUMP:-pg_dump} "$DATABASE_URL" --no-owner --no-privileges \
   --exclude-table-data=documents --exclude-table-data=questions --exclude-table-data=answers \
   --exclude-table-data=credentials --exclude-table-data=tickets --exclude-table-data=admin_sessions --exclude-table-data=uploads \
   | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:BACKUP_PASSPHRASE -out "$file"

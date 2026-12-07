@@ -2,7 +2,7 @@ import express from "express";
 import { HOUR, DAY, MINUTE, LIMITS } from "./config.js";
 import { ts } from "./db.js";
 import { limiter } from "./limit.js";
-import { purge } from "./maintenance.js";
+import { purge, purgeIfDue } from "./maintenance.js";
 import { cookies, randomSecret, sha256 } from "./security.js";
 import { extractText, hasPdfMagic } from "./pdf.js";
 import { chunk, generateQuestions, gradeAnswer } from "./quiz.js";
@@ -75,6 +75,14 @@ export function playerRouter({ db, ask, cfg, storage }) {
     res.json({ ok: true, ...(await issue(res, used.token_id, true)) });
   });
 
+  // S-35: pembersihan lazy. Paling sering sekali per menit per instance; klaim atomik di database memastikan satu pelaksana.
+  let nextPurgeCheck = 0;
+  const lazyPurge = async () => {
+    if (Date.now() < nextPurgeCheck) return;
+    nextPurgeCheck = Date.now() + MINUTE;
+    await purgeIfDue(db, storage).catch(() => {});
+  };
+
   // S-07, S-11: every route below acts only on the caller's token
   router.use(async (req, res, next) => {
     const bearer = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1];
@@ -87,6 +95,7 @@ export function playerRouter({ db, ask, cfg, storage }) {
     if (!(await perToken.hit(row.id))) return fail(res, "RATE_LIMIT");
     req.token = row;
     req.credential = credential;
+    await lazyPurge();
     next();
   });
 

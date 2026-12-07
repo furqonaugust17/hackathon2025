@@ -5,13 +5,13 @@ import { LIMITS } from "./config.js";
 // S-40..S-44: bucket R2 privat. Server hanya menerbitkan URL tulis pendek dan membaca/menghapus objek.
 export function r2Storage({ accountId, accessKeyId, secretAccessKey, bucket }) {
   const client = new S3Client({
-    region: "auto", endpoint: `https://${accountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId, secretAccessKey },
+    region: "auto", forcePathStyle: true, endpoint: `https://${accountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId, secretAccessKey },
     requestChecksumCalculation: "WHEN_REQUIRED", // checksum bawaan SDK ikut tertandatangani dan membuat PUT dari browser ditolak
   });
   const Bucket = bucket;
   return {
     // Content-Type dan Content-Length ikut ditandatangani: R2 menolak isi yang berbeda dari yang diumumkan
-    presignPut: (Key, size) => getSignedUrl(client, new PutObjectCommand({ Bucket, Key, ContentType: "application/pdf", ContentLength: size }), { expiresIn: LIMITS.uploadUrlMs / 1000 }),
+    presignPut: (Key, size) => getSignedUrl(client, new PutObjectCommand({ Bucket, Key, ContentType: "application/pdf", ContentLength: size }), { expiresIn: LIMITS.uploadUrlMs / 1000, signableHeaders: new Set(["content-type"]) }),
     head: async (Key) => { try { const r = await client.send(new HeadObjectCommand({ Bucket, Key })); return { size: r.ContentLength }; } catch (e) { if (e.$metadata?.httpStatusCode === 404) return null; throw e; } },
     // membaca paling banyak maxBytes; lebih dari itu dibatalkan
     get: async (Key, maxBytes) => {
