@@ -23,7 +23,7 @@ init python:
 
     def api(path, body=None, timeout=30, layar="memuat"):
         # S-23: kredensial hanya di renpy.session (tidak masuk save); di web berupa cookie HttpOnly
-        headers = {"x-sidang": "1"}
+        headers = {"x-sidang": "1", "x-client-version": config.version}
         if renpy.session.get("credential"):
             headers["Authorization"] = "Bearer " + renpy.session["credential"]
         renpy.show_screen(layar)
@@ -33,9 +33,33 @@ init python:
             # exception kontrol Ren'Py (mis. tombol Keluar saat menunggu) harus diteruskan
             if type(e).__name__ not in ("FetchError", "JSONDecodeError", "ValueError"):
                 raise
+            if getattr(e, "status_code", None) == 426:
+                return {"ok": False, "code": "UPDATE_REQUIRED", "message": "Versi game ini sudah tidak didukung. Perbarui game untuk melanjutkan."}
             return {"ok": False, "code": "NETWORK", "message": "Tidak bisa menghubungi server."}
         finally:
             renpy.hide_screen(layar)
+
+    def platform_klien():
+        if renpy.emscripten:
+            return "web"
+        if renpy.android:
+            return "android"
+        if renpy.windows:
+            return "windows"
+        if renpy.macintosh:
+            return "macos"
+        if renpy.linux:
+            return "linux"
+        return None
+
+    def cek_versi():
+        """Dipanggil saat game dibuka. Hasilnya disimpan di renpy.session["versi"]; gagal = tidak ada info."""
+        p = platform_klien()
+        if p is None:
+            return None
+        r = api("/version?platform=" + p, timeout=10)
+        renpy.session["versi"] = r if r.get("ok") else None
+        return renpy.session["versi"]
 
     def ke_halaman_web():
         renpy.emscripten.run_script("location.href = '/'")

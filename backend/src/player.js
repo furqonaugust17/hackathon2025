@@ -7,6 +7,7 @@ import { purge, purgeIfDue } from "./maintenance.js";
 import { cookies, randomSecret, sha256 } from "./security.js";
 import { extractText, hasPdfMagic } from "./pdf.js";
 import { chunk, docTypeSchema, generateQuestions, gradeAnswer } from "./quiz.js";
+import { platformSchema, versionSource, versionStatus } from "./version.js";
 
 const MESSAGES = {
   TOKEN_INVALID: "Token tidak dikenal.", TOKEN_REVOKED: "Token sudah dicabut.", TOKEN_EXPIRED: "Token sudah kedaluwarsa.",
@@ -22,6 +23,7 @@ const MESSAGES = {
   BAD_REQUEST: "Permintaan tidak valid.", SERVER: "Terjadi kesalahan di server.",
   BAD_DOC_TYPE: "Jenis dokumen harus skripsi atau proposal.", UPLOAD_INVALID: "Unggahan tidak ditemukan atau sudah kedaluwarsa. Mulai lagi.", NO_DOCUMENT: "Belum ada dokumen. Unggah PDF dulu.",
   DB_DOWN: "Layanan sedang tidak bisa dihubungi. Kuota Anda tidak berkurang. Coba lagi beberapa menit lagi.",
+  BAD_PLATFORM: "Platform tidak dikenal.", UPDATE_REQUIRED: "Versi game ini sudah tidak didukung. Perbarui game untuk melanjutkan.",
 };
 
 const DB_DOWN = new Set(["CONNECT_TIMEOUT", "CONNECTION_CLOSED", "CONNECTION_DESTROYED", "CONNECTION_ENDED", "ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT", "ECONNRESET", "57P01", "53300", "08006"]);
@@ -41,6 +43,21 @@ export function playerRouter({ db, ask, cfg, storage }) {
     (await perIp.hit(req.ip)) ? next() : fail(res, "RATE_LIMIT");
   });
   router.use(express.json({ limit: "4kb" }));
+
+  // Versi: GET /version terbuka untuk semua; endpoint lain butuh X-Client-Version >= min (HTTP 426 bila kurang)
+  const manifest = versionSource({ url: cfg.update?.manifestUrl, fetchImpl: cfg.update?.fetch });
+  router.get("/version", async (req, res) => {
+    const platform = platformSchema.safeParse(req.query.platform);
+    if (!platform.success) return fail(res, "BAD_PLATFORM");
+    const m = await manifest();
+    const target = m?.platforms[platform.data] ?? {};
+    res.json({ ok: true, platform: platform.data, latest: m?.latest ?? null, min: m?.min ?? null,
+      status: versionStatus(req.get("x-client-version"), m), url: target.url ?? null, sha256: target.sha256 ?? null });
+  });
+  router.use(async (req, res, next) => {
+    if (versionStatus(req.get("x-client-version"), await manifest()) !== "update_required") return next();
+    res.status(426).json({ ok: false, code: "UPDATE_REQUIRED", message: MESSAGES.UPDATE_REQUIRED });
+  });
 
   const tokenProblem = (t) => (!t ? "TOKEN_INVALID" : t.revoked ? "TOKEN_REVOKED" : t.expires < Date.now() ? "TOKEN_EXPIRED" : null);
 

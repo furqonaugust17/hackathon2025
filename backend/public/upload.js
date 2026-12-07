@@ -26,6 +26,7 @@ const ERRORS = {
   CONSENT: "Centang persetujuan privasi dulu.",
   BAD_DOC_TYPE: "Pilih jenis dokumen: Skripsi atau Proposal.",
   AUTH: "Waktu masuk halaman ini habis. Masukkan token lagi, atau buka halaman unggah dari aplikasi.",
+  UPDATE_REQUIRED: "Halaman ini versi lama. Muat ulang halaman, lalu coba lagi.",
   OTHER: "Server sedang bermasalah. Tunggu sebentar, lalu coba lagi.",
 };
 const LOGIN_ERRORS = {
@@ -34,6 +35,7 @@ const LOGIN_ERRORS = {
   TOKEN_EXPIRED: "Token ini sudah kedaluwarsa. Minta token baru.",
   TICKET_INVALID: "Tautan ini sudah dipakai atau kedaluwarsa. Buka halaman unggah lagi dari aplikasi, atau masuk dengan token.",
   RATE_LIMIT: ERRORS.RATE_LIMIT,
+  UPDATE_REQUIRED: ERRORS.UPDATE_REQUIRED,
 };
 const BUBBLES = {
   login: "Halo! Masukkan token dulu, ya.",
@@ -52,9 +54,13 @@ const PANELS = ["idle", "selected", "uploading", "reading", "ready", "error"];
 
 const st = { doc: "thesis", file: null, xhr: null, run: 0, poll: 0, fromApp: false };
 
+// Halaman ini di-deploy bersama backend, jadi selalu versi web terbaru menurut manifest.
+let webVersion;
+const clientVersion = () => (webVersion ??= fetch("/api/version?platform=web").then((r) => r.json()).then((b) => b.latest || "0.0.0").catch(() => "0.0.0"));
+
 async function api(path, options = {}) {
   try {
-    const res = await fetch("/api" + path, { ...options, headers: { "x-sidang": "1", ...options.headers } });
+    const res = await fetch("/api" + path, { ...options, headers: { "x-sidang": "1", "x-client-version": await clientVersion(), ...options.headers } });
     return await res.json();
   } catch {
     return { ok: false, code: "NET" };
