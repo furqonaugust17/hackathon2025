@@ -33,7 +33,7 @@ screen respect_bar():
         yminimum 40
         has vbox
         spacing 2
-        text "Rasa Hormat Penguji" size 20 color "#efefef" xalign 0.5
+        text "Respect Penguji" size 20 color "#efefef" xalign 0.5
         bar:
             value respect
             range max_respect
@@ -54,7 +54,7 @@ screen confidence_bar():
         spacing 2
 
         # Teks di atas bar
-        text "Rasa Percaya Diri" size 20 color "#efefef" xalign 0.5
+        text "Pede Louisa" size 20 color "#efefef" xalign 0.5
 
         # Bar itu sendiri
         bar:
