@@ -1,7 +1,7 @@
 # Security checklist
 
 Status: ✅ diuji · 🟡 sebagian · ⬜ belum (butuh tindakan pemilik).
-"Uji" merujuk ke `backend/test/api.test.js` (`npm test`, 21 lulus, 5 Desember 2026, LLM palsu).
+"Uji" merujuk ke `backend/test/api.test.js` (`npm test`, 21 lulus pada versi SQLite, 5 Desember 2026, LLM palsu).
 Checklist ini mengurangi risiko, tidak menjamin tidak ada celah.
 
 | ID | Status | Bukti / sisa pekerjaan |
@@ -71,3 +71,35 @@ Dilakukan sendiri oleh pembuat kode, **bukan** peninjauan independen atau uji pe
 - Rate limit per IP bergantung pada `TRUST_PROXY` yang benar.
 - Tidak ada perlindungan DDoS di aplikasi; andalkan hosting.
 - Siapa pun yang menguasai server atau akun hosting menguasai semuanya (S-32: 2FA).
+
+## Migrasi Vercel + Supabase + R2 (S-40 sampai S-55), 7 Desember 2026
+
+Uji berjalan pada **Postgres 17 lokal** dan **R2 palsu**; belum ada yang diuji di Vercel, Supabase, atau R2 asli. Total 35 uji lulus (`npm test`, perlu `bash scripts/test-db.sh start`).
+
+| Item | Status | Bukti / catatan |
+|---|---|---|
+| S-40 bucket privat | ⬜ | Tindakan pemilik. Kode tidak pernah menerbitkan URL baca; objek hanya dibaca dan dihapus server. |
+| S-41 token R2 terbatas | ⬜ | Tindakan pemilik; hanya di environment Vercel. |
+| S-42 URL unggah | 🟡 | Uji: berlaku 300 dtk, kunci acak, `content-type` dan `content-length` ikut ditandatangani (diperiksa pada URL hasil SDK, offline), hanya terbit setelah token, kuota, sesi, laju; satu unggahan aktif per token (indeks unik); milik orang lain ditolak. Perilaku R2 asli terhadap tanda tangan belum dicoba. |
+| S-43 CORS bucket | ⬜ | Tindakan pemilik. CSP halaman unggah hanya menambah origin R2 proyek (diuji). |
+| S-44 batas 10 MB | 🟡 | Uji dengan R2 yang "melanggar" batas: objek > 10 MB ditolak sebelum diunduh, ukuran berbeda dari yang diumumkan ditolak, unduhan dibatasi, objek selalu dihapus. Aturan siklus hidup dan penegakan ukuran oleh R2: **[VERIFIKASI]** dan ⬜. |
+| S-45 RLS | 🟡 | Uji: semua tabel ber-RLS; role seperti `anon` melihat 0 baris dan tidak bisa menulis. Belum dicoba di Supabase (Data API, kunci anon/service_role). |
+| S-46 role aplikasi | 🟡 | Uji dari `scripts/create-app-role.sql`: bisa CRUD, tidak bisa membaca `schema_migrations`, membuat/menghapus tabel, atau mematikan RLS. Belum dicoba di Supabase. |
+| S-47 rate limit di database | ✅ | Uji dua instance berbagi blokir login; hitung atomik (upsert). |
+| S-48 transisi status di database | ✅ | Uji: 5 `generate` paralel memanggil LLM sekali; penilaian ganda sekali; batas AI dicadangkan atomik (4 paralel, hanya 2 lolos); sesi `generating` macet menjadi `failed`; percobaan ulang maksimal 3. |
+| S-49 cron | ✅ | Uji: tanpa header, rahasia salah, tanpa skema Bearer, dan `CRON_SECRET` tidak diisi semuanya 401. |
+| S-50 env Production/Preview | ⬜ | Tindakan pemilik, plus **[VERIFIKASI]** Deployment Protection. |
+| S-51 peringatan dan 2FA | ⬜ | Tindakan pemilik. |
+| S-52 9router | ⬜ | Kode memberi peringatan bila `LLM_BASE_URL` bukan HTTPS di produksi. Dashboard 9router di luar proyek ini. |
+| S-53 backup manual | 🟡 | Diuji lokal: `pg_dump` 17, enkripsi AES-256, tanpa isi dokumen/kredensial, restore ke database kosong, RLS dan data token ikut pulih. Jadwal dan uji pemulihan dari Supabase asli belum. |
+| S-54 pemberitahuan privasi | 🟡 | Halaman unggah dan `PRIVASI.md` menyebut Vercel, Supabase, Cloudflare, masa simpan PDF. Pemeriksaan hukum belum. |
+| S-55 log tanpa rahasia | 🟡 | Uji: tabel `events` tidak memuat jawaban, isi dokumen, kunci/URL unggah, kredensial, atau pesan provider. Log runtime Vercel belum dilihat. |
+
+Status item versi 2 yang berubah: S-08 (rate limit kini di database; `TRUST_PROXY` di Vercel belum diverifikasi), S-17 (tidak ada file di disk; objek R2 dihapus), S-34 (diganti S-53), S-35 (lazy + cron; uji lazy ada), S-05 (9router di luar proyek).
+
+### Risiko tersisa (migrasi)
+
+- Koneksi database memakai `ssl: "require"` (terenkripsi, sertifikat tidak diverifikasi). Pakai verifikasi penuh dengan CA Supabase bila memungkinkan.
+- Tanpa lalu lintas, data 24 jam bisa bertahan sampai cron harian berikutnya (PDF dibatasi aturan siklus hidup R2 1 hari).
+- Cadangan mengandung nama, Instagram, dan riwayat; frasa sandi dan lokasi penyimpanan harus dijaga.
+- `fork()` untuk parser PDF dan `crypto.argon2` di runtime Vercel belum dicoba.

@@ -47,3 +47,7 @@ Sesuai aturan rencana, fase baru "selesai" bila item S-nya sudah diuji.
 3. Jalankan 9router + model asli; satu sidang penuh; uji injeksi (S-19).
 4. Putuskan hosting dan pembersihan riwayat git (S-02).
 5. Deploy, uji pemulihan backup, APK/desktop, `/security-review`, peninjau kedua.
+
+## Migrasi Vercel + Supabase + R2 (7 Desember 2026)
+
+Dikerjakan di `feat/migrasi-vercel`: lihat `MIGRASI_VERCEL.md` (status per fase, penyimpangan, yang belum diverifikasi) dan bagian migrasi di `SECURITY_CHECKLIST.md`. Hasil: 35 uji lulus di Postgres lokal; belum ada yang diuji di Vercel, Supabase, atau R2 asli.
