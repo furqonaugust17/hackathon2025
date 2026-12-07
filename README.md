@@ -77,13 +77,15 @@ Versi di bawah `min` ditolak server (HTTP 426) dan game hanya menampilkan tombol
 
 1. Commit semua perubahan game. Bila game web ikut berubah, deploy backend (Vercel) **lebih dulu**, karena game web
    dan halaman unggah ikut versi yang ter-deploy.
-2. Coba dulu tanpa mengunggah: `cd backend && npm run rilis -- 1.1.0 --coba`.
-3. Rilis: `npm run rilis -- 1.1.0`. Tambahkan `--min 1.1.0` bila versi lama tidak boleh dipakai lagi
+2. Pastikan `server_url` di `renpy/hackathon/game/sidang.rpy` berisi `https://sidang-panic-app.furqonaugust.id`
+   (bukan `localhost` dari pengembangan lokal); skrip menolak rilis bila tidak.
+3. Coba dulu tanpa mengunggah: `cd backend && npm run rilis -- 1.1.0 --coba`.
+4. Rilis: `npm run rilis -- 1.1.0`. Tambahkan `--min 1.1.0` bila versi lama tidak boleh dipakai lagi
    (misalnya API berubah), atau `--tanpa-android`. Skrip ini:
    - menaikkan `config.version` (dan `version` serta `numeric_version` di `android.json`),
    - build Windows, Linux (beserta `updates.json`, `updates.ecdsa`, `rpu/`) dan APK,
    - menghitung SHA-256, mengunggah berkas, lalu menulis `latest.json` **paling akhir**.
-4. Commit perubahan `config.version` dan `android.json` yang dibuat skrip.
+5. Commit perubahan `config.version` dan `android.json` yang dibuat skrip.
 
 Versi wajib semver dan harus naik; `min` tidak boleh turun atau melebihi versi terbaru. Nomor versi jangan pernah
 dipakai ulang.

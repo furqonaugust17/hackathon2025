@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buatManifest, cacheControl, cekVersiBaru } from "../scripts/rilis.mjs";
+import { buatManifest, cacheControl, cekServerUrl, cekVersiBaru } from "../scripts/rilis.mjs";
 
 const H = "b".repeat(64), P = "https://sidang-panic-update.furqonaugust.id";
 
@@ -29,4 +29,11 @@ test("manifest memakai tautan https dan sha256; platform tanpa berkas baru memak
   assert.equal(m.platforms.android.url, `${P}/unduh/1.0.0/a.apk`);
   assert.equal(m.platforms.web.url, null);
   assert.throws(() => buatManifest({ versi: "1.1.0", min: "1.0.0", lama: null, publik: "http://x.example", berkas: { linux: { key: "k", sha256: H } } }));
+});
+
+test("rilis menolak server_url lokal atau bukan https", () => {
+  assert.equal(cekServerUrl('x\ndefine server_url = "https://sidang-panic-app.furqonaugust.id"\n'), "https://sidang-panic-app.furqonaugust.id");
+  for (const u of ["http://localhost:3000", "https://localhost:3000", "http://sidang-panic-app.furqonaugust.id", "https://127.0.0.1", "https://GANTI-DENGAN-DOMAIN-ANDA", "https://x.example/api"])
+    assert.throws(() => cekServerUrl(`define server_url = "${u}"`), undefined, u);
+  assert.throws(() => cekServerUrl("tidak ada"));
 });
