@@ -12,7 +12,7 @@ Autentikasi: `Authorization: Bearer <kredensial>`, atau cookie `sid` (web). Perm
 | `POST /api/logout` | | `{ok}` |
 | `POST /api/ticket` | | `{ok, ticket}` berlaku 10 menit, sekali pakai |
 | `GET /api/session` | | lihat di bawah; **memulai timer** |
-| `POST /api/uploads/init` | `{size, consent:"yes"}` | `{ok, uploadId, url, headers, expiresIn}`; browser `PUT` PDF ke `url` dengan `headers` |
+| `POST /api/uploads/init` | `{size, consent:"yes", docType?}` (`docType`: `thesis` (bawaan) atau `proposal`; nilai lain ditolak `BAD_DOC_TYPE`; disimpan di sesi, tidak bisa diubah setelah init) | `{ok, uploadId, url, headers, expiresIn}`; browser `PUT` PDF ke `url` dengan `headers` |
 | `POST /api/uploads/complete` | `{uploadId}` | `{ok, status:"extracted"}` setelah teks diambil dan objek R2 dihapus |
 | `POST /api/session/generate` | | `{ok}` setelah soal jadi (bisa 1-3 menit). Aman dipanggil ulang: hanya satu yang jalan |
 | `POST /api/session/abandon` | | membatalkan sidang aktif, kuota tidak kembali |
@@ -27,7 +27,7 @@ Jawaban yang persis sama untuk soal yang sama mengembalikan hasil tersimpan tanp
 
 ## Kode kegagalan
 
-`UPLOAD_INVALID NO_DOCUMENT DB_DOWN TOKEN_INVALID TOKEN_REVOKED TOKEN_EXPIRED RATE_LIMIT AUTH TICKET_INVALID QUOTA SESSION_OPEN BUSY CONSENT NO_FILE NOT_PDF FILE_TOO_BIG TOO_MANY_PAGES TEXT_TOO_LONG NO_TEXT BAD_PDF GEN_LIMIT LLM_FAIL AI_OFF DAILY_LIMIT NOT_FOUND BAD_ANSWER TIME_UP BAD_REQUEST SERVER`
+`BAD_DOC_TYPE UPLOAD_INVALID NO_DOCUMENT DB_DOWN TOKEN_INVALID TOKEN_REVOKED TOKEN_EXPIRED RATE_LIMIT AUTH TICKET_INVALID QUOTA SESSION_OPEN BUSY CONSENT NO_FILE NOT_PDF FILE_TOO_BIG TOO_MANY_PAGES TEXT_TOO_LONG NO_TEXT BAD_PDF GEN_LIMIT LLM_FAIL AI_OFF DAILY_LIMIT NOT_FOUND BAD_ANSWER TIME_UP BAD_REQUEST SERVER`
 
 `GET /api/cron/purge` hanya menerima `Authorization: Bearer <CRON_SECRET>` (dipanggil cron Vercel).
 

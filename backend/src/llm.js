@@ -22,7 +22,16 @@ export async function dailyUsage(q) {
   };
 }
 
-const parseJson = (text) => JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+// Model kadang menambah kurung penutup berlebih setelah JSON yang lengkap; yang dipakai hanya nilai JSON pertama.
+// Hasilnya tetap divalidasi skema (S-20).
+function parseJson(text) {
+  const body = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+  try { return JSON.parse(body); } catch (e) {
+    const at = /after JSON at position (\d+)/.exec(e.message)?.[1];
+    if (at) return JSON.parse(body.slice(0, Number(at)));
+    throw e;
+  }
+}
 
 // S-29, S-48: memeriksa saklar dan batas lalu MENCADANGKAN pemakaian dalam satu transaksi berkunci,
 // sehingga permintaan paralel tidak bisa sama-sama lolos. Cadangan diganti pemakaian nyata setelah panggilan.

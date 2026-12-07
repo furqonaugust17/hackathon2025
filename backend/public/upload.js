@@ -47,7 +47,7 @@ onSubmit("uploadForm", async (f) => {
   const file = f.file.files[0];
   if (file.size > 10 * 1024 * 1024) return { ok: false, message: "Ukuran PDF maksimal 10 MB." };
   say("Mengunggah...");
-  const init = await post("/uploads/init", { size: file.size, consent: f.consent.checked ? "yes" : "no" });
+  const init = await post("/uploads/init", { size: file.size, consent: f.consent.checked ? "yes" : "no", docType: f.docType.value });
   if (!init.ok) return init;
   let put;
   try { put = await fetch(init.url, { method: "PUT", headers: init.headers, body: file }); } catch { put = null; }

@@ -42,14 +42,14 @@ export async function freshDb(t, max = 4) {
 export async function setup(t, cfgExtra = {}, { db: shared } = {}) {
   const db = shared ?? (await freshDb(t));
   const storage = memoryStorage();
-  const llm = { calls: [], score: 90, fail: false, delay: 0, reply: null };
+  const llm = { calls: [], score: 90, fail: false, delay: 0, reply: null, raw: null };
   const client = { chat: { completions: { create: async (body) => {
     llm.calls.push(body);
     if (llm.delay) await new Promise((r) => setTimeout(r, llm.delay));
     if (llm.fail) throw new Error("provider down");
     const isGrading = body.messages[0].content.startsWith("Kamu menilai");
     const data = llm.reply ?? (isGrading ? grade(llm.score) : goodQuestions());
-    return { choices: [{ message: { content: JSON.stringify(data) } }], usage: { total_tokens: 10 } };
+    return { choices: [{ message: { content: llm.raw ?? JSON.stringify(data) } }], usage: { total_tokens: 10 } };
   } } } };
   const cfg = { production: false, trustProxy: 1, llm: { model: "uji" }, cronSecret: "rahasia-cron-uji", ...cfgExtra };
   const server = createApp({ db, cfg, client, storage }).listen(0);
@@ -78,15 +78,15 @@ export async function setup(t, cfgExtra = {}, { db: shared } = {}) {
   }
   const post = async (cred, path, json = {}) => (await call(path, { cred, json })).body;
   // seperti browser: minta URL, PUT ke R2, lalu selesaikan (tanpa membuat soal)
-  async function extract(cred, buf = makePdf(), consent = "yes", { put = true } = {}) {
-    const init = await post(cred, "/api/uploads/init", { size: buf.length, consent });
+  async function extract(cred, buf = makePdf(), consent = "yes", { put = true, docType } = {}) {
+    const init = await post(cred, "/api/uploads/init", { size: buf.length, consent, ...(docType !== undefined && { docType }) });
     if (!init.ok) return init;
     if (put) storage.put(init.uploadId, buf);
     return { ...(await post(cred, "/api/uploads/complete", { uploadId: init.uploadId })), uploadId: init.uploadId };
   }
   // unggah + buat soal; mengembalikan {ok:true} atau kode gagal pertama
-  async function upload(cred, buf, consent) {
-    const r = await extract(cred, buf, consent);
+  async function upload(cred, buf, consent, opt) {
+    const r = await extract(cred, buf, consent, opt);
     return r.ok ? post(cred, "/api/session/generate") : r;
   }
   const session = async (cred) => (await call("/api/session", { cred })).body;

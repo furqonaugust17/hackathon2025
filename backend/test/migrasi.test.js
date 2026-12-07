@@ -253,3 +253,90 @@ test("rubrik penilaian: berdasarkan makna dokumen, bukan kata-kata, dengan amban
   const system = s.llm.calls.at(-1).messages[0].content;
   for (const text of ["MAKNA, bukan kata-kata", "kutipan_dokumen adalah sumber kebenaran", "75 atau lebih", "40 sampai 74", "di bawah 40", "tidak perlu lengkap"]) assert.ok(system.includes(text), text);
 });
+
+// ---- jenis dokumen: skripsi atau proposal ----
+import { TOPICS } from "../src/quiz.js";
+
+const proposalLines = [
+  "Latar belakang penelitian ini adalah rendahnya minat belajar anak terhadap materi hewan di sekolah dasar",
+  "Rumusan masalah penelitian ini adalah bagaimana merancang game edukasi yang menarik bagi anak usia dini",
+  "Tujuan penelitian ini adalah membangun aplikasi klasifikasi sketsa hewan berbasis perangkat Android",
+  "Tinjauan pustaka membahas convolutional neural network dan arsitektur MobileNetV2 untuk perangkat mobile",
+  "Metode yang dipilih adalah transfer learning karena data penelitian yang tersedia relatif terbatas jumlahnya",
+  "Rencana penelitian dibagi menjadi empat tahap dengan jadwal enam bulan dari pengumpulan data sampai pengujian",
+];
+const proposalQuestions = () => ({ questions: proposalLines.concat(proposalLines[0]).slice(0, 5).map((line, i) => ({
+  question: ["Mengapa penelitian ini perlu dilakukan?", "Apa rumusan masalahnya?", "Apa tujuan penelitian?", "Mengapa memilih MobileNetV2?", "Bagaimana rencana dan jadwal penelitian?"][i],
+  referenceAnswer: "Acuan rahasia", keyPoints: ["poin"], chunkIds: [0], evidence: line })) });
+
+test("docType: hanya thesis atau proposal; selain itu ditolak sebelum URL unggah terbit", async (t) => {
+  const s = await setup(t);
+  const cred = await s.login();
+  for (const bad of ["skripsi", "", "THESIS", "Proposal", null, 5, ["thesis"], { x: 1 }, true]) {
+    const r = await s.post(cred, "/api/uploads/init", { size: 100, consent: "yes", docType: bad });
+    assert.equal(r.code, "BAD_DOC_TYPE", JSON.stringify(bad));
+  }
+  assert.equal((await s.db.get("SELECT COUNT(*) n FROM uploads")).n, 0);
+  const ok = await s.login(); // token lain: percobaan tidak valid di atas ikut menghabiskan batas unggah token pertama
+  for (const [value, saved] of [[undefined, "thesis"], ["thesis", "thesis"], ["proposal", "proposal"]]) {
+    const r = await s.extract(ok, makePdf(), "yes", { docType: value });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal((await s.db.get("SELECT doc_type FROM sessions ORDER BY seq DESC LIMIT 1")).doc_type, saved, String(value));
+    await s.post(ok, "/api/session/abandon");
+  }
+});
+
+test("docType tersimpan di sesi dan menentukan prompt soal dan penilaian; client tidak bisa mengubahnya setelah init", async (t) => {
+  const s = await setup(t);
+  const cred = await s.login();
+  const init = await s.post(cred, "/api/uploads/init", { size: makePdf().length, consent: "yes", docType: "proposal" });
+  s.storage.put(init.uploadId, makePdf());
+  await s.post(cred, "/api/uploads/complete", { uploadId: init.uploadId, docType: "thesis" }); // diabaikan
+  assert.equal((await s.db.get("SELECT doc_type FROM sessions")).doc_type, "proposal");
+  assert.equal((await s.post(cred, "/api/session/generate", { docType: "thesis" })).ok, true);
+  const gen = s.llm.calls[0].messages[0].content;
+  assert.ok(gen.includes(TOPICS.proposal) && gen.includes("DILARANG menanyakan hasil, temuan, atau kesimpulan"));
+  assert.ok(!/hasil|temuan|kesimpulan/i.test(TOPICS.proposal), "daftar topik proposal tidak memuat hasil/temuan/kesimpulan");
+  await s.answer(cred, (await s.session(cred)).question.id, "jawaban");
+  assert.ok(s.llm.calls.at(-1).messages[0].content.includes("PROPOSAL penelitian: penelitian belum dilaksanakan"));
+
+  // skripsi: perilaku seperti sebelumnya, tanpa larangan dan tanpa catatan proposal
+  const b = await setup(t);
+  const c2 = await b.login();
+  assert.equal((await b.upload(c2, undefined, undefined, { docType: "thesis" })).ok, true);
+  const thesis = b.llm.calls[0].messages[0].content;
+  assert.ok(thesis.includes("latar belakang, metode, hasil, temuan, dan kesimpulan") && !thesis.includes("DILARANG"));
+  await b.answer(c2, (await b.session(c2)).question.id, "jawaban");
+  assert.ok(!b.llm.calls.at(-1).messages[0].content.includes("PROPOSAL"));
+});
+
+test("proposal: PDF contoh menghasilkan 5 pertanyaan valid; pertanyaan tentang hasil/kesimpulan ditolak", async (t) => {
+  const s = await setup(t);
+  s.llm.reply = proposalQuestions();
+  const cred = await s.login();
+  const first = await s.upload(cred, makePdf(proposalLines.concat(proposalLines, proposalLines)), "yes", { docType: "proposal" });
+  assert.equal(first.ok, true, JSON.stringify(first));
+  const qs = (await s.db.all("SELECT data FROM questions ORDER BY idx")).map((r) => JSON.parse(r.data));
+  assert.equal(qs.length, 5);
+  assert.ok(qs.every((q) => !/hasil|temuan|kesimpulan/i.test(q.question)));
+  assert.equal((await s.session(cred)).question.number, 1);
+
+  // model tetap bertanya soal kesimpulan: ditolak untuk proposal, diterima untuk skripsi
+  const bad = proposalQuestions();
+  bad.questions[2].question = "Apa kesimpulan penelitian ini?";
+  const p = await setup(t);
+  p.llm.reply = bad;
+  assert.equal((await p.upload(await p.login(), makePdf(proposalLines.concat(proposalLines, proposalLines)), "yes", { docType: "proposal" })).code, "LLM_FAIL");
+  const th = await setup(t);
+  th.llm.reply = bad;
+  assert.equal((await th.upload(await th.login(), makePdf(proposalLines.concat(proposalLines, proposalLines)), "yes", { docType: "thesis" })).ok, true);
+});
+
+test("JSON lengkap dengan kurung berlebih di belakangnya tetap dibaca; JSON rusak sungguhan ditolak", async (t) => {
+  const s = await setup(t);
+  s.llm.raw = `Berikut hasilnya:\n${JSON.stringify(goodQuestions())}]}`;
+  assert.equal((await s.upload(await s.login())).ok, true);
+  const b = await setup(t);
+  b.llm.raw = `{"questions":[{"question":"rusak" "referenceAnswer":"x"}]}`;
+  assert.equal((await b.upload(await b.login())).code, "LLM_FAIL");
+});
