@@ -60,6 +60,9 @@ init 999 python:
         if now - st["t"] < 0.8:
             return
         st["t"] = now
+        if renpy.get_screen("menilai"):
+            foto("menilai-%d" % len(st["shot"]))
+            return
         if renpy.get_screen("memuat"):
             return
         j = renpy.get_screen("jawab")
