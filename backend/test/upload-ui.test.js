@@ -16,7 +16,7 @@ test.after(async () => { await browser?.close(); });
 
 // Membuka halaman seperti dari game APK/desktop: tiket sekali pakai di fragment URL.
 async function open(t, { width = 1280, height = 900, reducedMotion } = {}) {
-  const s = await setup(t);
+  const s = await setup(t, { r2: { accountId: "akun-uji" } }); // origin R2 masuk connect-src CSP seperti di produksi
   const presign = s.storage.presignPut;
   s.storage.presignPut = async (key, size) => { await presign(key, size); return R2 + key; };
   const r2 = { mode: "ok", puts: 0 };
@@ -25,9 +25,11 @@ async function open(t, { width = 1280, height = 900, reducedMotion } = {}) {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  if (process.env.UJI_DEBUG) page.on("console", (m) => console.log("KONSOL", m.text())), page.on("requestfailed", (r) => console.log("GAGAL", r.method(), r.url().slice(0, 60), r.failure()?.errorText));
   page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
   await page.route(R2 + "**", async (route) => {
     const req = route.request();
+    if (process.env.UJI_DEBUG) console.log("R2", req.method(), req.headers()["content-type"], req.postDataBuffer()?.length);
     const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "PUT", "access-control-allow-headers": "content-type" };
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     r2.puts++;
@@ -125,7 +127,7 @@ test("nama file berisi HTML ditampilkan sebagai teks biasa", { skip }, async (t)
   await pick(page, pdfFile(name));
   await page.locator("#selected").waitFor();
   assert.equal(await page.locator("#selected .fname").textContent(), name);
-  assert.equal(await page.locator(".card img, .card b").count(), 0);
+  assert.equal(await page.locator(".card img, .card b:not(#remaining)").count(), 0);
   await startUpload(page);
   await page.locator("#ready").waitFor();
   assert.equal(await page.locator("#ready [data-name]").textContent(), name);
