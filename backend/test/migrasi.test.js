@@ -77,8 +77,17 @@ test("unggah R2: ukuran dan isi tidak dipercaya dari browser; objek selalu dihap
 test("unggah R2: satu unggahan aktif, kedaluwarsa, milik orang lain, tanpa token", async (t) => {
   const s = await setup(t);
   const a = await s.login(), b = await s.login();
+  // PUT browser gagal (mis. CORS): init berikutnya mengganti unggahan 'pending', URL lama tidak sah lagi
+  const lost = await s.post(a, "/api/uploads/init", { size: makePdf().length, consent: "yes" });
+  s.storage.putUnchecked(lost.uploadId, makePdf()); // objek yang sempat masuk ikut dibuang saat diganti
   const init = await s.post(a, "/api/uploads/init", { size: makePdf().length, consent: "yes" });
+  assert.equal(init.ok, true);
+  assert.equal(s.storage.objects.size, 0);
+  assert.equal((await s.post(a, "/api/uploads/complete", { uploadId: lost.uploadId })).code, "UPLOAD_INVALID");
+  // yang sedang diproses server tetap menahan unggahan baru
+  await s.db.run("UPDATE uploads SET status='processing' WHERE id=?", init.uploadId);
   assert.equal((await s.post(a, "/api/uploads/init", { size: 10, consent: "yes" })).code, "BUSY");
+  await s.db.run("UPDATE uploads SET status='pending' WHERE id=?", init.uploadId);
   assert.equal((await s.post(b, "/api/uploads/complete", { uploadId: init.uploadId })).code, "UPLOAD_INVALID");
   assert.equal((await s.call("/api/uploads/init", { json: { size: 10, consent: "yes" } })).body.code, "AUTH");
   await s.db.run("UPDATE uploads SET expires = now() - interval '1 minute'");
