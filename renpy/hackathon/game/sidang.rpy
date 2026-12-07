@@ -178,12 +178,15 @@ init python:
                 if not pilih([("Coba jawab lagi (sisa %d)" % r["attemptsLeft"], True), ("Lanjut", False)]):
                     api("/next", {"questionId": q["id"]})
 
+## Proses singkat selain penilaian (masuk, memeriksa sesi): titik bergerak supaya tidak terasa macet.
 screen memuat():
     zorder 200
+    default titik = 1
+    timer 0.4 repeat True action SetScreenVariable("titik", titik % 3 + 1)
     frame:
         align (0.5, 0.5)
-        padding (60, 40)
-        text "Tunggu sebentar..."
+        padding (60, 30)
+        text "Sebentar" + "." * titik + " " * (3 - titik) size (40 if renpy.variant("mobile") else 34)
 
 ## Saat jawaban dinilai: kalimat bergiliran dan titik yang bergerak, menggantikan "Tunggu sebentar".
 ## Kalimat mengikuti penguji yang sedang tampil.
@@ -207,53 +210,123 @@ screen menilai():
         padding (40, 24)
         text kalimat[i] + "." * titik size 34 xalign 0.5
 
+## Tombol utama dan tombol biasa untuk layar sidang. Di HP/tablet lebih besar supaya mudah disentuh.
+## Patokannya "mobile" (semua Android/iOS), bukan "small": Ren'Py menganggap layar >= 6 inci sebagai tablet,
+## padahal kebanyakan HP sekarang di atas 6 inci, dan keyboard layar menutupi bagian bawah di keduanya.
+style tombol_utama is button:
+    background Solid(gui.accent_color)
+    hover_background Solid(gui.hover_color)
+    insensitive_background Solid("#ffffff26")
+    padding (36, 14)
+style tombol_utama_text is button_text:
+    color "#ffffff"
+    insensitive_color "#ffffff66"
+    bold True
+    size 30
+style tombol_biasa is button:
+    padding (20, 14)
+style tombol_biasa_text is button_text:
+    size 30
+
+style tombol_utama:
+    variant "mobile"
+    padding (48, 22)
+style tombol_utama_text:
+    variant "mobile"
+    size 38
+style tombol_biasa:
+    variant "mobile"
+    padding (28, 22)
+style tombol_biasa_text:
+    variant "mobile"
+    size 38
+
+## Waktu menjawab per soal dari server (LIMITS.answerSeconds); hanya untuk panjang bar waktu.
+define WAKTU_SOAL = 120
+
+## Louisa berdiri di posisi yang sama dengan adegan lain (posisi_mc); turun menggeser ke bawah.
+transform louisa_di(turun=0):
+    xalign 0.0 ypos 0 yanchor 0 zoom 0.8 yoffset 100 + turun
+    block:
+        linear 1.2 yoffset 94 + turun
+        linear 1.2 yoffset 100 + turun
+        repeat
+
+## Potret wajah Louisa untuk HP, karena keyboard menutupi bagian bawah layar
+transform potret_louisa:
+    crop (280, 170, 520, 520) zoom 0.42
+
 screen tunggu_upload():
     modal True
-    frame:
-        align (0.5, 0.4)
-        padding (60, 40)
-        vbox:
-            spacing 25
-            text "Upload dokumen di browser, lalu kembali ke sini."
-            textbutton "Periksa sekarang" action Return("cek")
-            textbutton "Buka halaman upload lagi" action Return("buka")
-            textbutton "Keluar" action Return("keluar")
+    default titik = 1
+    timer 0.5 repeat True action SetScreenVariable("titik", titik % 3 + 1)
     timer 5.0 action Return("cek")
+    add "louisa-santai" at louisa_di
+    frame:
+        xalign 0.92
+        yalign 0.45
+        xsize (1120 if renpy.variant("mobile") else 1060)
+        padding (50, 40)
+        vbox:
+            spacing 24
+            text "Unggah dokumenmu dulu" size 46 bold True color "#ffffff"
+            text "Halaman unggah sudah terbuka di browser. Pilih Skripsi atau Proposal, unggah PDF-nya, lalu kembali ke sini." size 30
+            text "Sidang dimulai otomatis setelah dokumen selesai dibaca" + "." * titik size 28 color gui.hover_color
+            # di HP tombol turun ke baris berikutnya bila tidak muat
+            hbox:
+                box_wrap True
+                spacing 24
+                box_wrap_spacing 16
+                textbutton "Periksa sekarang" style "tombol_utama" action Return("cek")
+                textbutton "Buka halaman lagi" style "tombol_biasa" action Return("buka")
+                textbutton "Keluar" style "tombol_biasa" action Return("keluar")
 
-## Di bagian atas layar supaya tidak tertutup keyboard HP.
+## Kotak jawab di atas layar supaya tidak tertutup keyboard HP.
+## Desktop: Louisa berdiri di bawah kotak. HP: potret wajah Louisa di dalam kotak.
+## Louisa bingung saat kotak kosong, lalu mendapat ide begitu jawaban diketik.
 screen jawab(q, total):
     modal True
     default isi = ""
     default sisa = q["secondsLeft"]
     timer 1.0 repeat True action If(sisa > 1, SetScreenVariable("sisa", sisa - 1), Return(("timeout", isi)))
-    # Louisa berpikir selama mengetik; begitu ada jawaban, ia mendapat ide
-    add ("louisa-dapat-ide" if isi.strip() else "louisa-bingung") at louisa_mikir
+    $ hp = renpy.variant("mobile")
+    $ pose = "louisa-dapat-ide" if isi.strip() else "louisa-bingung"
+    $ genting = sisa <= 20
+    $ warna_waktu = "#ff6b6b" if genting else gui.accent_color
+    if not hp:
+        add pose at louisa_di(115)
     frame:
-        xalign 0.5
-        ypos 20
-        xsize 1560
+        # HP: lebih lebar, tetapi berhenti sebelum tombol Keluar di pojok kanan atas
+        xpos (30 if hp else 180)
+        ypos 16
+        xsize (1750 if hp else 1560)
         padding (30, 20)
-        vbox:
-            spacing 12
-            text "Pertanyaan %d/%d  |  sisa %d detik  |  percobaan %d  |  %d/400" % (q["number"], total, sisa, q["attemptsLeft"], len(isi)) size 28
-            text esc(q["text"]) size 30
-            frame:
-                xfill True
-                yminimum 130
-                input value ScreenVariableInputValue("isi") length 400 size 32
-            hbox:
-                spacing 60
-                textbutton "Kirim" action If(isi.strip(), Return(("kirim", isi)), NullAction())
-                textbutton "Lewati" action Return(("lewati", ""))
-
-## ukuran dan posisi sama dengan Louisa di adegan lain (posisi_mc), hanya diturunkan supaya kepalanya di bawah kotak jawaban
-transform louisa_mikir:
-    # posisi_mc menempatkan dari tepi atas (yoffset 100); di sini 115 px lebih rendah
-    xalign 0.0 ypos 0 yanchor 0 zoom 0.8 yoffset 215
-    block:
-        linear 1.2 yoffset 209
-        linear 1.2 yoffset 215
-        repeat
+        hbox:
+            spacing 26
+            if hp:
+                add pose at potret_louisa yalign 0.0
+            vbox:
+                spacing 12
+                hbox:
+                    spacing 40
+                    text "Pertanyaan %d dari %d" % (q["number"], total) size (32 if hp else 28) bold True
+                    text "Sisa percobaan %d" % q["attemptsLeft"] size (32 if hp else 28) color "#cccccc"
+                    text "%d detik" % sisa size (32 if hp else 28) bold True color warna_waktu
+                bar:
+                    value StaticValue(sisa, max(WAKTU_SOAL, q["secondsLeft"]))
+                    ysize 10
+                    left_bar Solid(warna_waktu)
+                    right_bar Solid("#ffffff26")
+                text esc(q["text"]) size (36 if hp else 30)
+                frame:
+                    xfill True
+                    yminimum (110 if hp else 130)
+                    input value ScreenVariableInputValue("isi") length 400 size (36 if hp else 32)
+                hbox:
+                    spacing 30
+                    textbutton "Kirim" style "tombol_utama" sensitive bool(isi.strip()) action Return(("kirim", isi))
+                    textbutton "Lewati" style "tombol_biasa" action Return(("lewati", ""))
+                    text "%d/400" % len(isi) size (30 if hp else 26) color "#aaaaaa" yalign 0.5
 
 screen tombol_keluar():
     zorder 100
