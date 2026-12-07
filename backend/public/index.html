@@ -20,9 +20,10 @@
       <details>
         <summary>Pemberitahuan privasi (baca dulu)</summary>
         <ul>
-          <li>File PDF dihapus segera setelah teksnya diambil.</li>
+          <li>File PDF diunggah sementara ke penyimpanan privat (Cloudflare R2) dan dihapus segera setelah teksnya diambil; bila terjadi gangguan, tetap terhapus otomatis dalam 1 hari.</li>
           <li>Teks dokumen, pertanyaan, dan jawaban Anda disimpan maksimal 24 jam.</li>
           <li>Teks dokumen dan jawaban dikirim ke penyedia layanan AI pihak ketiga untuk membuat soal dan menilai.</li>
+          <li>Data diproses oleh Vercel (aplikasi), Supabase (basis data), dan Cloudflare (penyimpanan PDF sementara).</li>
           <li>Admin mencatat nama/akun yang Anda berikan, waktu masuk, jumlah sidang, pemakaian AI, dan error (maksimal 30 hari; data token disimpan selama layanan berjalan).</li>
           <li>Untuk meminta penghapusan data, kirim DM ke akun yang memberi Anda token.</li>
         </ul>
@@ -31,6 +32,11 @@
       <label><input name="consent" type="checkbox" value="yes" required> Saya sudah membaca dan setuju</label>
       <button>Upload dan buat soal</button>
     </form>
+  </section>
+
+  <section id="resume" hidden>
+    <p id="resumeText">Dokumen Anda sudah dibaca. Lanjutkan membuat soal.</p>
+    <button id="generate" type="button">Buat soal</button>
   </section>
 
   <section id="ready" hidden>

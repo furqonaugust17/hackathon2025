@@ -18,7 +18,9 @@ export function createApp({ db, cfg, client, storage }) {
 
   // S-30. No CORS headers anywhere (S-31).
   const csp = (extra = {}) => helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: cfg.production ? [] : null, ...extra } } });
-  const strict = csp();
+  // halaman unggah mengirim PDF langsung ke R2 (S-43): hanya origin R2 yang ditambahkan ke connect-src
+  const r2Origin = cfg.r2?.accountId ? [`https://${cfg.r2.accountId}.r2.cloudflarestorage.com`] : [];
+  const strict = csp({ connectSrc: ["'self'", ...r2Origin] });
   // Ren'Py web needs WebAssembly, eval, inline script and blob URLs; scoped to /game only.
   const game = csp({
     scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"],

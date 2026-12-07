@@ -3,6 +3,9 @@ import { fileURLToPath } from "node:url";
 
 const worker = fileURLToPath(new URL("./pdf-worker.js", import.meta.url));
 
+// tidak pernah dipanggil: membuat bundler (Vercel) menyertakan pdf-worker.js dan pdf-parse, karena worker dijalankan lewat fork()
+export const _bundleHint = () => import("./pdf-worker.js");
+
 export const hasPdfMagic = (buffer) => buffer.subarray(0, 5).toString("latin1") === "%PDF-";
 
 // S-16: parsing di proses terpisah tanpa environment, lewat stdin (tidak ada file di disk), dengan batas waktu.

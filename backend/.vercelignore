@@ -1,0 +1,13 @@
+# bukan bagian dari fungsi
+.env*
+!.env.example
+data/
+uploads/
+backups/
+legacy-sqlite/
+test/
+output_node.txt
+pertanyaan.json
+*.pdf
+Dockerfile
+entrypoint.sh
