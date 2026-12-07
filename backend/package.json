@@ -7,6 +7,7 @@
     "start": "node scripts/copy-fonts.js && node --env-file-if-exists=.env src/server.js",
     "build": "node scripts/copy-fonts.js",
     "test": "node --test --test-concurrency=1",
+    "rilis": "node --env-file-if-exists=.env.rilis scripts/rilis.mjs",
     "test:db": "bash scripts/test-db.sh",
     "migrate": "node --env-file-if-exists=.env scripts/migrate.js",
     "create-admin": "node --env-file-if-exists=.env scripts/create-admin.js",

@@ -4,7 +4,9 @@
 set -u
 SDK=${RENPY_SDK:?isi RENPY_SDK dengan folder Ren\'Py SDK}
 HERE=$(cd "$(dirname "$0")" && pwd)
-W=$(mktemp -d); SP=; XP=; GAGAL=0
+# hasil uji sebelumnya (salinan proyek ~300 MB, /tmp sering berupa tmpfs di RAM) dihapus; hanya yang terakhir disimpan
+for d in "${TMPDIR:-/tmp}"/tmp.*; do [ -f "$d/.uji-sidang" ] && rm -rf "$d"; done
+W=$(mktemp -d); touch "$W/.uji-sidang"; SP=; XP=; GAGAL=0
 trap 'kill $SP $XP 2>/dev/null; echo "Hasil dan screenshot: $W"' EXIT
 cp -r "$HERE/../hackathon" "$W/game"; rm -rf "$W/game/game/saves" "$W/game/game/cache"; rm -f "$W"/game/*.txt
 find "$W/game" -name '*.rpyc' -delete; mkdir "$W/shot"
@@ -31,5 +33,12 @@ if [ -n "${UJI_NYATA:-}" ]; then main nyata "BERHENTI di soal 1"; exit $GAGAL; f
 server; main penuh "Nilai rata-rata: 54."
 rm -rf "$W/saves"; server; main putus "BERHENTI di soal 3"
 main lanjut "Anda sudah keluar."   # server dan data yang sama dengan "putus"
+SHA=$(printf 'a%.0s' $(seq 64)); U=https://sidang-panic-update.furqonaugust.id
+export UJI_MANIFEST="{\"latest\":\"1.1.0\",\"min\":\"1.0.0\",\"platforms\":{\"linux\":{\"url\":\"$U/desktop/sidang-1.1.0-linux.tar.bz2\",\"sha256\":\"$SHA\"}}}"
+rm -rf "$W/saves"; server; main tersedia "SELESAI pembaru DONE_NO_RESTART"
+rm -rf "$W/saves"; main galat "SELESAI pembaru ERROR"
+export UJI_MANIFEST="{\"latest\":\"1.2.0\",\"min\":\"1.1.0\",\"platforms\":{\"android\":{\"url\":\"$U/android/sidang-1.2.0.apk\",\"sha256\":\"$SHA\"}}}"
+rm -rf "$W/saves"; server; main wajib "SELESAI wajib update_required"
+unset UJI_MANIFEST
 kill $SP; SP=; rm -rf "$W/saves"; sleep 1; main mati "SELESAI server mati ditangani"
 exit $GAGAL

@@ -60,6 +60,8 @@ init 999 python:
         if now - st["t"] < 0.8:
             return
         st["t"] = now
+        if SKENARIO in ("tersedia", "galat", "wajib"):
+            return pembaruan_uji()
         if renpy.get_screen("menilai"):
             foto("menilai-%d" % len(st["shot"]))
             return
@@ -135,6 +137,50 @@ init 999 python:
             renpy.queue_event("dismiss")
         else:
             renpy.queue_event("dismiss")
+
+    # skenario pembaruan: tersedia/galat memakai simulasi pembaru bawaan, wajib berpura-pura Android
+    if SKENARIO == "tersedia":
+        store.SIMULASI_PEMBARUAN = "available"
+    elif SKENARIO == "galat":
+        store.SIMULASI_PEMBARUAN = "error"
+    elif SKENARIO == "wajib":
+        store.platform_klien = lambda: "android"
+
+    def pembaruan_uji():
+        u = renpy.get_screen("updater")
+        if u:
+            u = u.scope["u"]
+            foto("pembaru-" + u.state.replace(" ", "_"))
+            if u.state == u.UPDATE_AVAILABLE and st.get("terlihat") == u.state:
+                catat("PEMBARU pasang")
+                u.proceed()
+            elif u.state in (u.DONE, u.DONE_NO_RESTART, u.ERROR) and st.get("terlihat") == u.state:
+                catat("PEMBARU pesan", u.message)
+                selesai("SELESAI pembaru " + u.state)
+            st["terlihat"] = u.state
+            return
+        if renpy.get_screen("versi_baru"):
+            if st.get("terlihat") != "versi_baru":
+                st["terlihat"] = "versi_baru"
+                return
+            foto("versi-baru")
+            catat("AKSI", label_perbarui())
+            renpy.run(aksi_perbarui())
+            return
+        if renpy.get_screen("main_menu"):
+            if not st.get("menu"):
+                st["menu"] = now = time.time()
+                catat("VERSI", renpy.session.get("versi"))
+            if time.time() - st["menu"] < 2:
+                return
+            foto("menu-versi")
+            if SKENARIO == "wajib":
+                v = info_versi()
+                catat("WAJIB", v.get("status"), label_perbarui(), v.get("url"), v.get("sha256"))
+                selesai("SELESAI wajib " + str(v.get("status")))
+            renpy.run(Show("versi_baru"))
+            return
+        renpy.queue_event("dismiss")
 
     config.periodic_callbacks.append(auto)
     preferences.text_cps = 0
