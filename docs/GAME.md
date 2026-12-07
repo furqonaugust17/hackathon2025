@@ -39,3 +39,16 @@ Pemain otomatis memanggil aksi layar langsung: **ketikan keyboard dan klik asli 
 2. **Web:** pasang dukungan Web di launcher, build ke `backend/public/game`, login di `/`, mulai sidang. Pastikan `renpy.fetch` mengirim cookie same-origin. Jika game selalu kembali ke halaman utama, mekanisme kredensial web harus diganti.
 3. CSP: konsol browser tidak boleh memuat pelanggaran saat game web berjalan.
 4. Android di perangkat asli.
+
+## Uji otomatis terhadap backend Postgres (7 Desember 2026)
+
+`RENPY_SDK=... bash renpy/uji/uji.sh` kini memakai Postgres lokal (`backend/scripts/test-db.sh`, otomatis dinyalakan), R2 dan AI palsu, dan meniru halaman unggah di browser: redeem tiket, `uploads/init`, PUT, `uploads/complete`, `session/generate`. Empat skenario (penuh, putus, lanjut, server mati) lulus.
+
+Satu skenario terhadap backend asli (Supabase, R2, 9router; server dijalankan lokal):
+
+```bash
+UJI_NYATA=1 UJI_SERVER=http://127.0.0.1:3100 UJI_TOKEN=<token> UJI_PDF=<pdf> RENPY_SDK=... bash renpy/uji/uji.sh
+```
+
+Lulus: login, layar tunggu unggah, soal asli dari dokumen tampil dengan timer 120 detik, jawaban dinilai AI, bar berubah, menu coba lagi. Memakai satu sesi kuota token. Belum diuji: build web, APK, dan membuka browser sungguhan dari game (otomasi memakai `requests` sebagai pengganti browser).
+
