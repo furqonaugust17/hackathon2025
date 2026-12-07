@@ -35,7 +35,8 @@ Temuan dan perbaikan:
 - Pembuatan soal setelah perbaikan hanya dicoba satu kali (berhasil). Tingkat keberhasilannya belum diukur dari banyak percobaan.
 - Penilaian jawaban uji: skor 15 untuk jawaban umum, wajar; kualitas penilaian belum dinilai.
 - 9router berada di `http://192.168.0.117` (LAN): **Vercel tidak bisa menjangkaunya**. Untuk deploy butuh alamat HTTPS publik (S-52).
-- Tidak diuji: dashboard admin (butuh password dan kode 2FA), endpoint cron pada server asli, game Ren'Py, CORS dari domain produksi, dan semua yang menyangkut Vercel.
+- Game desktop (Ren'Py 8.4.1) lulus 4 skenario otomatis dengan alur baru dan 1 skenario terhadap backend asli (lihat `GAME.md`).
+- Tidak diuji: dashboard admin (butuh password dan kode 2FA), endpoint cron pada server asli, game web dan APK, browser sungguhan, CORS dari domain produksi, dan semua yang menyangkut Vercel.
 
 ## Rubrik penilaian (7 Desember 2026)
 

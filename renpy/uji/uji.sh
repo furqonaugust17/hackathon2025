@@ -9,11 +9,13 @@ trap 'kill $SP $XP 2>/dev/null; echo "Hasil dan screenshot: $W"' EXIT
 cp -r "$HERE/../hackathon" "$W/game"; rm -rf "$W/game/game/saves" "$W/game/game/cache"; rm -f "$W"/game/*.txt
 find "$W/game" -name '*.rpyc' -delete; mkdir "$W/shot"
 
+# UJI_NYATA=1 UJI_SERVER=http://127.0.0.1:3100 UJI_TOKEN=... UJI_PDF=... : satu skenario terhadap backend asli (tanpa server palsu)
+[ -z "${UJI_NYATA:-}" ] && bash "$HERE/../../backend/scripts/test-db.sh" start >/dev/null
 echo "== lint"; (cd "$SDK" && ./renpy.sh "$W/game" lint --error-code) | tee "$W/lint.txt" | head -30
 [ "${PIPESTATUS[0]}" = 0 ] || { echo "LINT GAGAL"; exit 1; }
 
 cp "$HERE/zz_autopilot.rpy" "$W/game/game/"
-sed -i 's#^define server_url = .*#define server_url = "http://127.0.0.1:3777"#' "$W/game/game/sidang.rpy"
+sed -i "s#^define server_url = .*#define server_url = \"${UJI_SERVER:-http://127.0.0.1:3777}\"#" "$W/game/game/sidang.rpy"
 Xephyr :9 -screen 1280x720 >"$W/xephyr.log" 2>&1 & XP=$!
 sleep 1
 
@@ -25,6 +27,7 @@ main() { # <skenario> <baris jejak yang harus ada>
   if grep -qF "$2" "$W/jejak-$1.log" 2>/dev/null && [ ! -f "$W/game/traceback.txt" ]; then echo "LULUS $1"
   else echo "GAGAL $1"; tail -15 "$W/jejak-$1.log"; head -30 "$W/game/traceback.txt" 2>/dev/null; GAGAL=1; fi
 }
+if [ -n "${UJI_NYATA:-}" ]; then main nyata "BERHENTI di soal 1"; exit $GAGAL; fi
 server; main penuh "Nilai rata-rata: 54."
 rm -rf "$W/saves"; server; main putus "BERHENTI di soal 3"
 main lanjut "Anda sudah keluar."   # server dan data yang sama dengan "putus"

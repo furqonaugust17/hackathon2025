@@ -13,21 +13,32 @@ init 999 python:
             catat("SAY", what)
     config.all_character_callbacks.append(catat_say)
 
+    TOKEN = os.environ.get("UJI_TOKEN", "token-uji")
+    PDF = os.environ.get("UJI_PDF", UJI + "/skripsi.pdf")
+
     def OpenURL(url):
+        # meniru halaman unggah di browser: redeem tiket, minta URL, PUT PDF ke R2, selesaikan, buat soal
         def browser():
             import requests
             base, ticket = url.split("/#ticket=")
             s = requests.Session()
+            H = {"x-sidang": "1"}
             r = s.post(base + "/api/ticket/redeem", json={"ticket": ticket}).json()
-            u = s.post(base + "/api/session", headers={"x-sidang": "1"}, data={"consent": "yes"}, files={"file": ("a.pdf", open(UJI + "/skripsi.pdf", "rb"))}).json()
-            catat("BROWSER redeem", r["ok"], "upload", u)
+            pdf = open(PDF, "rb").read()
+            init = s.post(base + "/api/uploads/init", headers=H, json={"size": len(pdf), "consent": "yes"}).json()
+            put = requests.put(init["url"], headers=init["headers"], data=pdf).status_code if init.get("ok") else None
+            done = s.post(base + "/api/uploads/complete", headers=H, json={"uploadId": init.get("uploadId")}).json() if put == 200 else {"ok": False, "put": put, "init": init.get("code")}
+            gen = s.post(base + "/api/session/generate", headers=H, json={}).json() if done.get("ok") else {"ok": False}
+            catat("BROWSER redeem", r["ok"], "init", init.get("ok"), "put", put, "complete", done.get("ok"), done.get("code"), "generate", gen.get("ok"), gen.get("code"))
         return Function(browser)
 
-    antre = {"token": ["salah-token", "token-uji"], "jawab": [], "menu": []}
+    antre = {"token": ["salah-token", TOKEN] if SKENARIO != "nyata" else [TOKEN], "jawab": [], "menu": []}
     if SKENARIO == "penuh":
         antre["jawab"] = [u"[config] {b}x{/b} 【a|b】 %s", u"salah", u"sebagian", u"benar", u"", u"gagal-sekali", "TIMEOUT"]
     elif SKENARIO == "putus":
         antre["jawab"] = [u"benar", u"benar", "BERHENTI"]
+    elif SKENARIO == "nyata":
+        antre["jawab"] = [u"Jawaban uji otomatis tentang isi dokumen.", "BERHENTI"]
     elif SKENARIO == "lanjut":
         antre["jawab"] = ["KELUAR"]
 
