@@ -17,6 +17,17 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const PROYEK = join(ROOT, "renpy/hackathon");
 const OPTIONS = join(PROYEK, "game/options.rpy");
 const ANDROID_JSON = join(PROYEK, "android.json");
+const SIDANG = join(PROYEK, "game/sidang.rpy");
+
+// Build memakai salinan kerja: tolak server_url lokal (http, localhost) supaya tidak ikut terilis.
+export function cekServerUrl(isi) {
+  const m = /^define server_url = "([^"]*)"$/m.exec(isi);
+  if (!m) throw new Error("define server_url tidak ditemukan di sidang.rpy");
+  const url = m[1];
+  if (!/^https:\/\/[^/]+$/.test(url.replace(/\/+$/, "")) || /localhost|127\.0\.0\.1|GANTI-DENGAN/i.test(url))
+    throw new Error(`server_url di sidang.rpy masih "${url}". Rilis butuh alamat https produksi (git stash atau kembalikan baris itu dulu).`);
+  return url;
+}
 
 const ABADI = "public, max-age=31536000, immutable";
 const SEGAR = "no-cache";
@@ -116,6 +127,7 @@ async function rilis(versi, { min, coba, tanpaAndroid }) {
   const android = !tanpaAndroid && existsSync(ANDROID_JSON);
   if (android && !existsSync(join(PROYEK, "android.keystore"))) throw new Error("android.keystore tidak ada di renpy/hackathon. Pulihkan dari cadangan; JANGAN membuat ulang.");
 
+  console.log("server_url:", cekServerUrl(readFileSync(SIDANG, "utf8")));
   const lama = await manifestLama();
   const minBaru = cekVersiBaru(versi, lama, min);
   const out = join(ROOT, "dist-rilis", versi);
