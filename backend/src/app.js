@@ -13,7 +13,6 @@ export function createApp({ db, cfg, client, storage }) {
   const app = express();
   app.set("trust proxy", cfg.trustProxy); // S-08
   app.get("/healthz", (_req, res) => res.send("ok"));
-  app.get("/favicon.ico", (_req, res) => res.status(204).end());
   if (cfg.production) app.use((req, res, next) => (req.secure ? next() : res.redirect(308, `https://${req.headers.host}${req.originalUrl}`)));
 
   // S-30. No CORS headers anywhere (S-31).
