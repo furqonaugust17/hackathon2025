@@ -224,8 +224,10 @@ async function refresh({ fresh = false } = {}) {
     return;
   }
   $("remaining").textContent = String(s.remaining);
-  $("enter").hidden = st.fromApp;
-  $("backToApp").hidden = !st.fromApp;
+  // shortcut: game web belum ada di /game, jadi pemain browser diarahkan ke aplikasi; tambahkan tautan lagi setelah build web tersedia
+  $("backToApp").textContent = st.fromApp
+    ? "Kembali ke aplikasi. Sidang dimulai otomatis dalam beberapa detik. Halaman ini boleh ditutup."
+    : "Buka aplikasi Sidang Panic!! lalu masuk dengan token yang sama. Sidang dimulai otomatis. Halaman ini boleh ditutup.";
   if (s.status === "active") return show("ready");
   if (s.status === "extracted") return generate();
   if (s.status === "generating") { reading(true); return watch(++st.run); }

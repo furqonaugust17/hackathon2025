@@ -15,7 +15,7 @@ test.before(async () => { if (!skip) browser = await pw.chromium.launch({ execut
 test.after(async () => { await browser?.close(); });
 
 // Membuka halaman seperti dari game APK/desktop: tiket sekali pakai di fragment URL.
-async function open(t, { width = 1280, height = 900, reducedMotion } = {}) {
+async function open(t, { width = 1280, height = 900, reducedMotion, token } = {}) {
   const s = await setup(t, { r2: { accountId: "akun-uji" } }); // origin R2 masuk connect-src CSP seperti di produksi
   const presign = s.storage.presignPut;
   s.storage.presignPut = async (key, size) => { await presign(key, size); return R2 + key; };
@@ -39,6 +39,13 @@ async function open(t, { width = 1280, height = 900, reducedMotion } = {}) {
     catch { return route.fulfill({ status: 403, headers: cors, body: "" }); }
     return route.fulfill({ status: 200, headers: cors, body: "" });
   });
+  if (token) { // dibuka langsung di browser, masuk dengan token
+    await page.goto(s.base);
+    await page.locator("#token").fill((await s.addToken()).token);
+    await page.getByRole("button", { name: "Masuk" }).click();
+    await page.locator("#idle").waitFor();
+    return { s, page, r2, errors };
+  }
   const cred = await s.login();
   const { ticket } = await s.post(cred, "/api/ticket");
   await page.goto(`${s.base}/#ticket=${ticket}`);
@@ -66,8 +73,7 @@ test("alur penuh dari aplikasi: proposal, progres, tiga tahap nyata, siap, kemba
   const states = await page.locator(".stages .state").allInnerTexts();
   assert.deepEqual(states, ["selesai", "selesai", "sedang berjalan"]);
   await page.locator("#ready").waitFor();
-  assert.equal(await page.locator("#backToApp").isVisible(), true);
-  assert.equal(await page.locator("#enter").isVisible(), false);
+  assert.match(await page.locator("#backToApp").innerText(), /^Kembali ke aplikasi/);
   assert.equal((await s.db.get("SELECT status, doc_type FROM sessions")).doc_type, "proposal");
   assert.equal((await s.session((await s.login()))).status, "none"); // token lain tidak terpengaruh
   assert.equal(s.storage.objects.size, 0, "PDF sudah dihapus dari penyimpanan");
@@ -119,6 +125,17 @@ test("unggahan terputus menampilkan galat yang bisa dicoba ulang; tautan kedaluw
   await page.locator("#ready").waitFor();
   assert.equal(r2.puts, 3);
   assert.equal((await s.db.get("SELECT COUNT(*) n FROM sessions WHERE status='active'")).n, 1);
+});
+
+test("dibuka langsung di browser: diarahkan ke aplikasi, tanpa tautan ke game web yang belum ada", { skip }, async (t) => {
+  const { page, errors } = await open(t, { token: true });
+  await pick(page, pdfFile());
+  await page.locator("#selected").waitFor();
+  await startUpload(page);
+  await page.locator("#ready").waitFor();
+  assert.match(await page.locator("#backToApp").innerText(), /^Buka aplikasi Sidang Panic!! lalu masuk dengan token yang sama/);
+  assert.equal(await page.locator('a[href*="/game"]').count(), 0);
+  assert.deepEqual(errors, []);
 });
 
 test("nama file berisi HTML ditampilkan sebagai teks biasa", { skip }, async (t) => {
