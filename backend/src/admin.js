@@ -3,7 +3,9 @@ import express from "express";
 import { DAY, HOUR, MINUTE, LIMITS, TZ_MS, dayStart } from "./config.js";
 import { dailyUsage } from "./llm.js";
 import { deletePlayer } from "./maintenance.js";
-import { cookies, limiter, randomSecret, safeEqual, sha256, verifyPassword, verifyTotp, hashPassword } from "./security.js";
+import { ts } from "./db.js";
+import { limiter } from "./limit.js";
+import { cookies, randomSecret, safeEqual, sha256, verifyPassword, verifyTotp, hashPassword } from "./security.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const wib = (ms, options) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", ...options }).format(ms);
@@ -51,13 +53,12 @@ const bar = (cls, w, h, rw, rh) => `<svg class="${cls}" viewBox="0 0 ${w} ${h}" 
 
 export function adminRouter({ db, cfg }) {
   const router = express.Router();
-  const attempts = limiter(10, 15 * MINUTE);
+  const attempts = limiter(db, "adminlogin", 10, 15 * MINUTE);
   const cookie = { httpOnly: true, sameSite: "strict", secure: cfg.production, path: "/admin" };
   const dummy = hashPassword(randomSecret());
   // wrong 2FA codes after a correct password: lock the account, whatever IP they come from
-  const codeFails = limiter(5, 15 * MINUTE);
-  const madeForms = new Set();
-  let verifying = 0;
+  const codeFails = limiter(db, "admin2fa", 5, 15 * MINUTE);
+  let verifying = 0; // per instance: melindungi memori instance ini, bukan state keamanan
   router.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
   // browsers say where a form was sent from; refuse other sites even before the CSRF check
   router.use((req, res, next) => (req.method !== "GET" && !["same-origin", "none", undefined].includes(req.headers["sec-fetch-site"])
@@ -66,35 +67,35 @@ export function adminRouter({ db, cfg }) {
 
   router.get("/login", (_req, res) => res.send(loginPage()));
   router.post("/login", async (req, res) => {
-    if (!attempts.hit(req.ip)) return res.status(429).send(loginPage("Terlalu banyak percobaan. Tunggu 15 menit."));
+    if (!(await attempts.hit(req.ip))) return res.status(429).send(loginPage("Terlalu banyak percobaan. Tunggu 15 menit."));
     // each argon2id check costs 19 MB: cap how many run at once
     if (verifying >= 4) return res.status(429).send(loginPage("Server sibuk. Coba lagi sebentar."));
     const { username, password, code } = req.body ?? {};
     const name = String(username ?? "").slice(0, 60);
-    const a = db.get("SELECT * FROM admins WHERE username=?", name);
+    const a = await db.get("SELECT * FROM admins WHERE username=?", name);
     let passOk;
     verifying++;
     try { passOk = await verifyPassword(String(password ?? "").slice(0, 200), a?.password ?? (await dummy)); }
     finally { verifying--; }
-    const locked = a && passOk && codeFails.blocked(a.id);
+    const locked = a && passOk && (await codeFails.blocked(a.id));
     const step = a && passOk && !locked ? verifyTotp(a.totp, String(code ?? ""), a.totp_step) : null;
     // the conditional update makes a code single-use even under parallel requests
-    if (!step || !db.run("UPDATE admins SET totp_step=? WHERE id=? AND totp_step<?", step, a.id, step).changes) {
-      if (a && passOk) codeFails.hit(a.id);
-      db.log("admin_login_fail", null, a && passOk ? "Password benar tetapi kode 2FA salah atau akun terkunci" : "Login admin gagal");
+    if (!step || !(await db.run("UPDATE admins SET totp_step=? WHERE id=? AND totp_step<?", step, a.id, step)).changes) {
+      if (a && passOk) await codeFails.hit(a.id);
+      await db.log("admin_login_fail", null, a && passOk ? "Password benar tetapi kode 2FA salah atau akun terkunci" : "Login admin gagal");
       // same message for every cause, so nothing reveals which part was right
       return res.status(401).send(loginPage("Login gagal. Periksa nama, password, dan kode 2FA terbaru.", name));
     }
     const sid = randomSecret();
-    db.run("INSERT INTO admin_sessions VALUES(?,?,?,?)", sha256(sid), a.id, randomSecret(), Date.now() + 2 * HOUR);
-    db.log("admin", null, `${a.username}: login`);
+    await db.run("INSERT INTO admin_sessions VALUES(?,?,?,?)", sha256(sid), a.id, randomSecret(), ts(Date.now() + 2 * HOUR));
+    await db.log("admin", null, `${a.username}: login`);
     res.cookie("asid", sid, { ...cookie, maxAge: 2 * HOUR }).redirect(303, "/admin");
   });
 
   // S-27: everything below requires a live admin session; S-25: every POST needs its CSRF token
-  router.use((req, res, next) => {
+  router.use(async (req, res, next) => {
     const sid = cookies(req).asid;
-    const s = sid && db.get("SELECT s.*, a.username FROM admin_sessions s JOIN admins a ON a.id=s.admin_id WHERE s.hash=? AND s.expires>?", sha256(sid), Date.now());
+    const s = sid && (await db.get("SELECT s.*, a.username FROM admin_sessions s JOIN admins a ON a.id=s.admin_id WHERE s.hash=? AND s.expires>?", sha256(sid), ts(Date.now())));
     if (!s) return req.method === "GET" ? res.redirect(303, "/admin/login") : res.status(401).send(loginPage("Sesi berakhir. Masuk lagi, lalu ulangi tindakan Anda."));
     if (req.method !== "GET" && !safeEqual(req.body?._csrf ?? "", s.csrf)) return res.status(403).send(messagePage("Formulir kedaluwarsa", "Tidak ada yang diubah. Buka ulang halaman, lalu coba lagi."));
     req.admin = s;
@@ -110,9 +111,9 @@ export function adminRouter({ db, cfg }) {
   const confirmBox = (req, { title, text, action, button, cancel, fields = "" }) => `<section class="confirm" aria-labelledby="confirm-title"><h2 id="confirm-title">${title}</h2><p>${text}</p>
 <div class="row">${form(req, action, `${fields}<button class="danger solid">${button}</button>`)}<a class="button" href="${cancel}" autofocus>Batal</a></div></section>`;
 
-  function layout(req, path, body) {
+  async function layout(req, path, body) {
     const [, title] = TABS.find(([href]) => href === path);
-    const { killed } = dailyUsage(db);
+    const { killed } = await dailyUsage(db);
     const toggle = killed
       ? form(req, "/admin/ai", `<input type="hidden" name="back" value="${path}"><input type="hidden" name="on" value="1"><button class="danger">Nyalakan AI</button>`)
       : `<a class="button danger" href="${path}?askAi=1">Matikan AI</a>`;
@@ -127,51 +128,51 @@ export function adminRouter({ db, cfg }) {
 ${message ? `<div class="flash ${look}" role="status">${message}</div>` : ""}${ask}${body}</main></div>`);
   }
 
-  const activeTokens = () => db.all("SELECT * FROM tokens WHERE revoked=0 AND expires>?", Date.now());
-  const playing = () => activeTokens().filter((t) => t.used < t.quota);
+  const activeTokens = () => db.all("SELECT * FROM tokens WHERE revoked=false AND expires>?", ts(Date.now()));
+  const playing = async () => (await activeTokens()).filter((t) => t.used < t.quota);
 
-  function attention(u) {
+  async function attention(u) {
     const since = Date.now() - DAY, items = [];
-    const count = (where) => db.get(`SELECT COUNT(*) n FROM events WHERE at>? AND ${where}`, since).n;
+    const count = async (where) => (await db.get(`SELECT COUNT(*) n FROM events WHERE at>? AND ${where}`, ts(since))).n;
     if (u.killed) items.push("<strong>AI dimatikan.</strong> Pemain tidak bisa membuat soal atau dinilai.");
     if (u.aiTokens >= u.limit * 0.8) items.push("<strong>Pemakaian token AI</strong> mendekati batas harian.");
-    for (const t of playing().filter((t) => t.expires < Date.now() + 2 * DAY))
+    for (const t of (await playing()).filter((t) => t.expires < Date.now() + 2 * DAY))
       items.push(`<strong>Token ${esc(t.label)}</strong> berakhir ${day(t.expires)} ${clock(t.expires)}, sisa ${t.quota - t.used} sesi.`);
-    const blocked = count("type='AUTH_BLOCKED'");
+    const blocked = await count("type='AUTH_BLOCKED'");
     if (blocked) items.push(`<strong>${blocked} alamat IP diblokir sementara</strong> karena token salah berulang.`);
-    const rejected = count("type LIKE 'PDF\\_%' ESCAPE '\\'");
+    const rejected = await count("type LIKE 'PDF\\_%' ESCAPE '\\'");
     if (rejected) items.push(`<strong>${rejected} PDF ditolak</strong> dalam 24 jam.`);
     return (items.length ? items : ["Tidak ada yang perlu ditindaklanjuti."]).map((i) => `<p class="note">${i}</p>`).join("");
   }
 
-  router.get("/", (req, res) => {
-    const u = dailyUsage(db);
-    const tokens = activeTokens();
+  router.get("/", async (req, res) => {
+    const u = await dailyUsage(db);
+    const tokens = await activeTokens();
     const sum = (key) => tokens.reduce((n, t) => n + t[key], 0);
     const errors = Object.keys(LEVELS).filter((t) => LEVELS[t] === "Error");
-    const errorCount = db.get(`SELECT COUNT(*) n FROM events WHERE at>? AND type IN (${marks(errors)})`, Date.now() - DAY, ...errors).n;
+    const errorCount = (await db.get(`SELECT COUNT(*) n FROM events WHERE at>? AND type IN (${marks(errors)})`, ts(Date.now() - DAY), ...errors)).n;
     const percent = u.limit ? Math.min(100, Math.round((u.aiTokens / u.limit) * 100)) : 100;
-    const days = Array.from({ length: 7 }, (_, i) => {
+    const days = await Promise.all(Array.from({ length: 7 }, async (_, i) => {
       const from = dayStart() - (6 - i) * DAY;
-      return { name: wib(from, { weekday: "short" }), n: db.get("SELECT COALESCE(SUM(ai_tokens),0) n FROM events WHERE at>=? AND at<?", from, from + DAY).n };
-    });
+      return { name: wib(from, { weekday: "short" }), n: (await db.get("SELECT COALESCE(SUM(ai_tokens),0) n FROM events WHERE at>=? AND at<?", ts(from), ts(from + DAY))).n };
+    }));
     const top = Math.max(1, ...days.map((d) => d.n));
     const stat = (name, value, extra = "") => `<div class="card"><div class="muted">${name}</div><div class="big">${value}</div>${extra}</div>`;
-    res.send(layout(req, "/admin", `<div class="grid">
-${stat("Token aktif", `${playing().length} <small>dari ${LIMITS.maxPlayers}</small>`)}
+    res.send(await layout(req, "/admin", `<div class="grid">
+${stat("Token aktif", `${(await playing()).length} <small>dari ${LIMITS.maxPlayers}</small>`)}
 ${stat("Sesi terpakai", `${sum("used")} <small>dari ${sum("quota")}</small>`)}
 ${stat("Token AI hari ini", `${short(u.aiTokens)} <small>batas ${short(u.limit)}</small>`, `<div role="img" aria-label="${percent} persen dari batas harian">${bar("meter", 100, 8, percent, 8)}</div>`)}
 ${stat("Error 24 jam", `<span class="${errorCount ? "error" : ""}">${errorCount}</span>`, `<a href="/admin/logs?level=Error">Lihat log error</a>`)}
 </div><div class="row stretch">
 <section class="card wide"><h2>Pemakaian token AI, 7 hari</h2><div class="chart">${days.map((d) => `<div><span>${short(d.n)}</span><svg class="bar" width="44" height="${Math.round((d.n / top) * 126)}" aria-hidden="true"><rect width="100%" height="100%" rx="4"/></svg><span>${d.name}</span></div>`).join("")}</div></section>
-<section class="card side"><h2>Perlu perhatian</h2>${attention(u)}</section></div>
+<section class="card side"><h2>Perlu perhatian</h2>${await attention(u)}</section></div>
 <section class="card"><h2>Batas harian</h2>${form(req, "/admin/settings", `<label class="field">Batas token AI per hari (reset 00.00 WIB)<input name="daily_tokens" type="number" inputmode="numeric" min="0" max="100000000" value="${u.limit}" required></label><button class="primary">Simpan</button>`, 'class="row end"')}
 <div class="muted">Panggilan AI hari ini: ${u.calls} dari ${LIMITS.dailyLlmCalls} (pengaman bila penyedia tidak melaporkan token).</div></section>`));
   });
 
-  function tokensPage(req, { token = "", error = "", label = "", instagram = "" } = {}) {
+  async function tokensPage(req, { token = "", error = "", label = "", instagram = "" } = {}) {
     const now = Date.now();
-    const all = db.all("SELECT * FROM tokens ORDER BY id DESC");
+    const all = await db.all("SELECT * FROM tokens ORDER BY id DESC");
     const rows = all.map((t) => {
       const [status, look] = t.revoked ? ["Dicabut", "bad"] : t.expires < now ? ["Kedaluwarsa", "off"] : t.used >= t.quota ? ["Kuota habis", "off"] : ["Aktif", "good"];
       const link = (kind, text) => `<a class="button" href="/admin/tokens?${kind}=${t.id}" aria-label="${text} ${esc(t.label)}">${text}</a>`;
@@ -183,7 +184,7 @@ ${stat("Error 24 jam", `<span class="${errorCount ? "error" : ""}">${errorCount}
     const ask = revoking ? confirmBox(req, { title: `Cabut token ${esc(revoking.label)}?`, text: "Pemain langsung tidak bisa masuk. Tindakan ini tidak bisa dibatalkan.", action: `/admin/tokens/${revoking.id}/revoke`, button: "Ya, cabut token", cancel })
       : wiping ? confirmBox(req, { title: `Hapus pemain ${esc(wiping.label)}?`, text: "Token, nama, Instagram, sidang, dokumen, jawaban, dan riwayatnya dihapus permanen.", action: `/admin/tokens/${wiping.id}/delete`, button: "Ya, hapus pemain", cancel })
       : req.query.askAll ? confirmBox(req, { title: "Cabut semua token?", text: `${all.filter((t) => !t.revoked).length} token akan mati sekaligus. Dipakai saat keadaan darurat.`, action: "/admin/revoke-all", button: "Ya, cabut semua", cancel }) : "";
-    return layout(req, "/admin/tokens", `${ask}${token ? `<div class="fresh" role="status"><div>Salin sekarang, token hanya ditampilkan sekali.<br><code id="token-baru">${token}</code></div><div class="row"><button type="button" class="primary" data-copy="token-baru" hidden>Salin token</button><a class="button" href="${cancel}">Sudah saya salin</a></div></div>` : ""}
+    return await layout(req, "/admin/tokens", `${ask}${token ? `<div class="fresh" role="status"><div>Salin sekarang, token hanya ditampilkan sekali.<br><code id="token-baru">${token}</code></div><div class="row"><button type="button" class="primary" data-copy="token-baru" hidden>Salin token</button><a class="button" href="${cancel}">Sudah saya salin</a></div></div>` : ""}
 <section class="card">${form(req, "/admin/tokens", `<input type="hidden" name="once" value="${randomSecret(9)}">
 <label class="field">Nama pemain<input name="label" maxlength="60" value="${esc(label)}" autocomplete="off" required${error ? ' aria-invalid="true" aria-describedby="galat"' : ""}></label>
 <label class="field">Akun Instagram (opsional)<input name="instagram" maxlength="60" value="${esc(instagram)}" autocomplete="off"></label>
@@ -192,75 +193,76 @@ ${table(["Pemain", "Instagram", "Sisa sesi", "Berlaku sampai", "Status", "Aksi"]
 ${all.some((t) => !t.revoked) ? `<div class="row"><a class="button danger" href="${cancel}?askAll=1">Cabut semua token</a></div>` : ""}`);
   }
 
-  router.get("/tokens", (req, res) => res.send(tokensPage(req)));
+  router.get("/tokens", async (req, res) => res.send(await tokensPage(req)));
 
-  router.post("/tokens", (req, res) => {
+  router.post("/tokens", async (req, res) => {
     const label = String(req.body.label ?? "").trim().slice(0, 60);
     const instagram = String(req.body.instagram ?? "").trim().slice(0, 60);
     const once = String(req.body.once ?? "");
-    const refuse = (status, error) => res.status(status).send(tokensPage(req, { error, label, instagram }));
+    const refuse = async (status, error) => res.status(status).send(await tokensPage(req, { error, label, instagram }));
     // reloading the result page would resend the form and silently make a second token
-    if (once && madeForms.has(once)) return refuse(409, "Formulir ini sudah dipakai. Kalau token tadi belum disalin, hapus pemainnya lalu buat lagi.");
+    // kode formulir sekali pakai disimpan di database: berlaku antar instance
+    if (once && !(await db.run("INSERT INTO once_keys(key) VALUES(?) ON CONFLICT DO NOTHING", once.slice(0, 40))).changes) return refuse(409, "Formulir ini sudah dipakai. Kalau token tadi belum disalin, hapus pemainnya lalu buat lagi.");
     if (!label) return refuse(400, "Isi nama pemain dulu.");
-    if (playing().length >= LIMITS.maxPlayers) return refuse(409, `Sudah ${LIMITS.maxPlayers} pemain aktif. Cabut atau hapus salah satu dulu.`);
+    if ((await playing()).length >= LIMITS.maxPlayers) return refuse(409, `Sudah ${LIMITS.maxPlayers} pemain aktif. Cabut atau hapus salah satu dulu.`);
     const token = randomSecret(24); // S-06: 192 bit, shown once, stored hashed
-    const { lastInsertRowid } = db.run("INSERT INTO tokens(hash,label,instagram,quota,created,expires) VALUES(?,?,?,?,?,?)",
-      sha256(token), label, instagram, LIMITS.sessionsPerToken, Date.now(), Date.now() + LIMITS.tokenDays * DAY);
-    if (once) madeForms.add(once);
-    act(req, "buat token", Number(lastInsertRowid));
-    res.send(tokensPage(req, { token }));
+    const { id } = await db.get("INSERT INTO tokens(hash,label,instagram,quota,expires) VALUES(?,?,?,?,?) RETURNING id",
+      sha256(token), label, instagram, LIMITS.sessionsPerToken, ts(Date.now() + LIMITS.tokenDays * DAY));
+    await act(req, "buat token", id);
+    res.send(await tokensPage(req, { token }));
   });
 
   function events(types, limit = 100) {
     return db.all(`SELECT e.*, t.label FROM events e LEFT JOIN tokens t ON t.id=e.token_id WHERE e.type IN (${marks(types)}) ORDER BY e.id DESC LIMIT ${limit}`, ...types);
   }
 
-  router.get("/activity", (req, res) => {
-    const rows = events(ACTIVITY).map((e) => [when(e.at), `<strong>${esc(e.label ?? "-")}</strong>`, esc(e.type === "login" ? "Masuk dengan token" : e.detail), esc(e.step) || "-", short(e.cost)]);
-    res.send(layout(req, "/admin/activity", table(["Waktu", "Pemain", "Kegiatan", "Progres", "Token AI"], rows, "Belum ada aktivitas.")));
+  router.get("/activity", async (req, res) => {
+    const rows = (await events(ACTIVITY)).map((e) => [when(e.at), `<strong>${esc(e.label ?? "-")}</strong>`, esc(e.type === "login" ? "Masuk dengan token" : e.detail), esc(e.step) || "-", short(e.cost)]);
+    res.send(await layout(req, "/admin/activity", table(["Waktu", "Pemain", "Kegiatan", "Progres", "Token AI"], rows, "Belum ada aktivitas.")));
   });
 
-  router.get("/logs", (req, res) => {
+  router.get("/logs", async (req, res) => {
     const level = ["Error", "Peringatan"].includes(req.query.level) ? req.query.level : "Semua";
     const types = Object.keys(LEVELS).filter((t) => level === "Semua" || LEVELS[t] === level);
-    const rows = events(types).map((e) => [when(e.at), `<span class="level ${LEVELS[e.type]}">${LEVELS[e.type]}</span>`, `<code>${esc(e.type.toUpperCase())}</code>`,
+    const rows = (await events(types)).map((e) => [when(e.at), `<span class="level ${LEVELS[e.type]}">${LEVELS[e.type]}</span>`, `<code>${esc(e.type.toUpperCase())}</code>`,
       esc([e.label, e.detail].filter(Boolean).join(": "))]);
     const chips = ["Semua", "Error", "Peringatan"].map((l) => `<a class="chip" href="/admin/logs?level=${l}"${l === level ? ' aria-current="true"' : ""}>${l}</a>`).join("");
-    res.send(layout(req, "/admin/logs", `<div class="row">${chips}</div>${table(["Waktu", "Level", "Kode", "Pesan"], rows, "Belum ada catatan.")}<div class="muted">Log tidak menyimpan token, API key, atau isi dokumen.</div>`));
+    res.send(await layout(req, "/admin/logs", `<div class="row">${chips}</div>${table(["Waktu", "Level", "Kode", "Pesan"], rows, "Belum ada catatan.")}<div class="muted">Log tidak menyimpan token, API key, atau isi dokumen.</div>`));
   });
 
-  function revoke(where, ...args) {
-    db.run(`UPDATE tokens SET revoked=1 WHERE ${where}`, ...args);
-    db.run(`DELETE FROM credentials WHERE token_id IN (SELECT id FROM tokens WHERE ${where})`, ...args);
-  }
+  const revoke = (where, ...args) => db.tx(async (t) => {
+    await t.run(`UPDATE tokens SET revoked=true WHERE ${where}`, ...args);
+    await t.run(`DELETE FROM credentials WHERE token_id IN (SELECT id FROM tokens WHERE ${where})`, ...args);
+  });
   const done = (res, flash) => res.redirect(303, `/admin/tokens?ok=${flash}`);
-  router.post("/tokens/:id/revoke", (req, res) => { revoke("id=?", Number(req.params.id)); act(req, "cabut token", Number(req.params.id)); done(res, "revoked"); });
-  router.post("/tokens/:id/delete", (req, res) => { deletePlayer(db, Number(req.params.id)); act(req, "hapus pemain"); done(res, "deleted"); });
-  router.post("/revoke-all", (req, res) => { revoke("1=1"); act(req, "cabut semua token"); done(res, "all"); });
-  router.post("/ai", (req, res) => {
+  const idOf = (req) => (/^\d{1,9}$/.test(req.params.id) ? Number(req.params.id) : 0);
+  router.post("/tokens/:id/revoke", async (req, res) => { await revoke("id=?", idOf(req)); await act(req, "cabut token", idOf(req)); done(res, "revoked"); });
+  router.post("/tokens/:id/delete", async (req, res) => { await deletePlayer(db, idOf(req)); await act(req, "hapus pemain"); done(res, "deleted"); });
+  router.post("/revoke-all", async (req, res) => { await revoke("1=1"); await act(req, "cabut semua token"); done(res, "all"); });
+  router.post("/ai", async (req, res) => {
     const on = req.body.on === "1";
-    db.setSetting("kill_switch", on ? "0" : "1");
-    act(req, on ? "AI dinyalakan" : "AI dimatikan");
+    await db.setSetting("kill_switch", on ? "0" : "1");
+    await act(req, on ? "AI dinyalakan" : "AI dimatikan");
     res.redirect(303, `${back(req)}?ok=${on ? "aion" : "aioff"}`);
   });
-  router.post("/settings", (req, res) => {
+  router.post("/settings", async (req, res) => {
     const text = String(req.body.daily_tokens ?? "");
     const ok = /^\d{1,9}$/.test(text) && Number(text) <= 100_000_000;
     if (ok) {
-      db.setSetting("daily_tokens", Number(text));
-      act(req, `batas token AI harian ${Number(text)}`);
+      await db.setSetting("daily_tokens", Number(text));
+      await act(req, `batas token AI harian ${Number(text)}`);
     }
     res.redirect(303, `/admin?ok=${ok ? "limit" : "badlimit"}`);
   });
-  router.post("/logout", (req, res) => {
-    db.run("DELETE FROM admin_sessions WHERE hash=?", req.admin.hash);
+  router.post("/logout", async (req, res) => {
+    await db.run("DELETE FROM admin_sessions WHERE hash=?", req.admin.hash);
     res.clearCookie("asid", cookie).redirect(303, "/admin/login");
   });
 
   router.use((_req, res) => res.status(404).send(messagePage("Halaman tidak ada", "Alamat itu tidak dikenal.")));
-  router.use((err, _req, res, _next) => {
+  router.use(async (err, _req, res, _next) => {
     const bad = err.status >= 400 && err.status < 500;
-    if (!bad) db.log("SERVER_ERROR", null, `admin ${err.name}`);
+    if (!bad) await db.log("SERVER_ERROR", null, `admin ${err.name} ${err.code ?? ""}`).catch(() => {});
     res.status(bad ? err.status : 500).send(messagePage("Gagal", bad ? "Permintaan tidak valid." : "Terjadi kesalahan di server. Cek halaman log."));
   });
   return router;
