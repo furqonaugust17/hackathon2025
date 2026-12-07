@@ -217,9 +217,10 @@ style choice_button is button
 style choice_button_text is button_text
 
 style choice_vbox:
-    xalign 0.5
-    ypos 405
-    yanchor 0.5
+    xalign 0.1
+    ypos 750
+    yanchor 1.0
+    size (1, 0)
 
     spacing gui.choice_spacing
 
@@ -246,14 +247,14 @@ screen quick_menu():
             style_prefix "quick"
             style "quick_menu"
 
-            textbutton _("Back") action Rollback()
-            textbutton _("History") action ShowMenu('history')
-            textbutton _("Skip") action Skip() alternate Skip(fast=True, confirm=True)
-            textbutton _("Auto") action Preference("auto-forward", "toggle")
-            textbutton _("Save") action ShowMenu('save')
-            textbutton _("Q.Save") action QuickSave()
-            textbutton _("Q.Load") action QuickLoad()
-            textbutton _("Prefs") action ShowMenu('preferences')
+            textbutton _("Mundur") action Rollback()
+            textbutton _("Riwayat") action ShowMenu('history')
+            textbutton _("Percepat") action Skip() alternate Skip(fast=True, confirm=True)
+            textbutton _("Otomatis") action Preference("auto-forward", "toggle")
+            textbutton _("Simpan") action ShowMenu('save')
+            textbutton _("Simpan Cepat") action QuickSave()
+            textbutton _("Muat Cepat") action QuickLoad()
+            textbutton _("Pengaturan") action ShowMenu('preferences')
 
 
 ## This code ensures that the quick_menu screen is displayed in-game, whenever
@@ -297,40 +298,37 @@ screen navigation():
 
         spacing gui.navigation_spacing
 
+        ## Tanpa Save/Load: posisi sidang disimpan di server, bukan di berkas simpanan.
         if main_menu:
 
-            textbutton _("Start") action Start()
+            textbutton _("Mulai Sidang") action Start()
 
         else:
 
-            textbutton _("History") action ShowMenu("history")
+            textbutton _("Riwayat") action ShowMenu("history")
 
-            textbutton _("Save") action ShowMenu("save")
-
-        textbutton _("Load") action ShowMenu("load")
-
-        textbutton _("Preferences") action ShowMenu("preferences")
+        textbutton _("Pengaturan") action ShowMenu("preferences")
 
         if _in_replay:
 
-            textbutton _("End Replay") action EndReplay(confirm=True)
+            textbutton _("Akhiri Putar Ulang") action EndReplay(confirm=True)
 
         elif not main_menu:
 
-            textbutton _("Main Menu") action MainMenu()
+            textbutton _("Menu Utama") action MainMenu()
 
-        textbutton _("About") action ShowMenu("about")
+        textbutton _("Tentang") action ShowMenu("about")
 
         if renpy.variant("pc") or (renpy.variant("web") and not renpy.variant("mobile")):
 
             ## Help isn't necessary or relevant to mobile devices.
-            textbutton _("Help") action ShowMenu("help")
+            textbutton _("Bantuan") action ShowMenu("help")
 
         if renpy.variant("pc"):
 
             ## The quit button is banned on iOS and unnecessary on Android and
             ## Web.
-            textbutton _("Quit") action Quit(confirm=not main_menu)
+            textbutton _("Keluar") action Quit(confirm=not main_menu)
 
 
 style navigation_button is gui_button
@@ -356,25 +354,33 @@ screen main_menu():
     tag menu
 
     add gui.main_menu_background
+    add "gradasi-kiri"
 
-    ## This empty frame darkens the main menu.
-    frame:
-        style "main_menu_frame"
+    $ status_versi = info_versi().get("status")
 
-    ## The use statement includes another screen inside this one. The actual
-    ## contents of the main menu are in the navigation screen.
-    use navigation
+    ## Versi terlalu lama: hanya tombol perbarui, tanpa tombol main.
+    if status_versi == "update_required":
+        use kartu_versi(True)
 
-    if gui.show_name:
-
+    else:
         vbox:
-            style "main_menu_vbox"
+            style "menu_kolom"
 
-            text "[config.name!t]":
-                style "main_menu_title"
+            text "Sidang Panic!!" style "menu_judul"
+            text _("Latihan sidang skripsi dan proposal bersama penguji AI") style "menu_sub"
 
-            text "[config.version]":
-                style "main_menu_version"
+            null height 30
+
+            textbutton _("Mulai Sidang") style "menu_tombol_utama" action Start()
+            textbutton _("Pengaturan") style "menu_tombol" action ShowMenu("preferences")
+            textbutton _("Tentang") style "menu_tombol" action ShowMenu("about")
+
+            if status_versi == "update_available":
+                textbutton _("Versi baru tersedia") style "menu_tombol_baru" action Show("versi_baru")
+
+            ## Android dan iOS tidak memakai tombol keluar.
+            if renpy.variant("pc"):
+                textbutton _("Keluar") style "menu_tombol" action Quit(confirm=False)
 
 
 style main_menu_frame is empty
@@ -475,7 +481,7 @@ screen game_menu(title, scroll=None, yinitial=0.0, spacing=0):
 
     use navigation
 
-    textbutton _("Return"):
+    textbutton _("Kembali"):
         style "return_button"
 
         action Return()
@@ -552,20 +558,20 @@ screen about():
     ## This use statement includes the game_menu screen inside this one. The
     ## vbox child is then included inside the viewport inside the game_menu
     ## screen.
-    use game_menu(_("About"), scroll="viewport"):
+    use game_menu(_("Tentang"), scroll="viewport"):
 
         style_prefix "about"
 
         vbox:
 
             label "[config.name!t]"
-            text _("Version [config.version!t]\n")
+            text _("Versi [config.version!t]\n")
 
             ## gui.about is usually set in options.rpy.
             if gui.about:
                 text "[gui.about!t]\n"
 
-            text _("Made with {a=https://www.renpy.org/}Ren'Py{/a} [renpy.version_only].\n\n[renpy.license!t]")
+            text _("Dibuat dengan {a=https://www.renpy.org/}Ren'Py{/a} [renpy.version_only].\n\n[renpy.license!t]")
 
 
 style about_label is gui_label
@@ -589,14 +595,14 @@ screen save():
 
     tag menu
 
-    use file_slots(_("Save"))
+    use file_slots(_("Simpan"))
 
 
 screen load():
 
     tag menu
 
-    use file_slots(_("Load"))
+    use file_slots(_("Muat"))
 
 
 screen file_slots(title):
@@ -643,7 +649,7 @@ screen file_slots(title):
 
                         add FileScreenshot(slot) xalign 0.5
 
-                        text FileTime(slot, format=_("{#file_time}%A, %B %d %Y, %H:%M"), empty=_("empty slot")):
+                        text FileTime(slot, format=_("{#file_time}%A, %d %B %Y, %H:%M"), empty=_("slot kosong")):
                             style "slot_time_text"
 
                         text FileSaveName(slot):
@@ -681,11 +687,11 @@ screen file_slots(title):
 
                 if config.has_sync:
                     if CurrentScreenName() == "save":
-                        textbutton _("Upload Sync"):
+                        textbutton _("Unggah Sinkronisasi"):
                             action UploadSync()
                             xalign 0.5
                     else:
-                        textbutton _("Download Sync"):
+                        textbutton _("Unduh Sinkronisasi"):
                             action DownloadSync()
                             xalign 0.5
 
@@ -734,7 +740,7 @@ screen preferences():
 
     tag menu
 
-    use game_menu(_("Preferences"), scroll="viewport"):
+    use game_menu(_("Pengaturan"), scroll="viewport"):
 
         vbox:
 
@@ -745,16 +751,16 @@ screen preferences():
 
                     vbox:
                         style_prefix "radio"
-                        label _("Display")
-                        textbutton _("Window") action Preference("display", "window")
-                        textbutton _("Fullscreen") action Preference("display", "fullscreen")
+                        label _("Tampilan")
+                        textbutton _("Jendela") action Preference("display", "window")
+                        textbutton _("Layar penuh") action Preference("display", "fullscreen")
 
                 vbox:
                     style_prefix "check"
-                    label _("Skip")
-                    textbutton _("Unseen Text") action Preference("skip", "toggle")
-                    textbutton _("After Choices") action Preference("after choices", "toggle")
-                    textbutton _("Transitions") action InvertSelected(Preference("transitions", "toggle"))
+                    label _("Lewati")
+                    textbutton _("Teks belum dibaca") action Preference("skip", "toggle")
+                    textbutton _("Setelah pilihan") action Preference("after choices", "toggle")
+                    textbutton _("Transisi") action InvertSelected(Preference("transitions", "toggle"))
 
                 ## Additional vboxes of type "radio_pref" or "check_pref" can
                 ## be added here, to add additional creator-defined preferences.
@@ -767,46 +773,46 @@ screen preferences():
 
                 vbox:
 
-                    label _("Text Speed")
+                    label _("Kecepatan teks")
 
                     bar value Preference("text speed")
 
-                    label _("Auto-Forward Time")
+                    label _("Jeda maju otomatis")
 
                     bar value Preference("auto-forward time")
 
                 vbox:
 
                     if config.has_music:
-                        label _("Music Volume")
+                        label _("Volume musik")
 
                         hbox:
                             bar value Preference("music volume")
 
                     if config.has_sound:
 
-                        label _("Sound Volume")
+                        label _("Volume efek suara")
 
                         hbox:
                             bar value Preference("sound volume")
 
                             if config.sample_sound:
-                                textbutton _("Test") action Play("sound", config.sample_sound)
+                                textbutton _("Coba") action Play("sound", config.sample_sound)
 
 
                     if config.has_voice:
-                        label _("Voice Volume")
+                        label _("Volume suara")
 
                         hbox:
                             bar value Preference("voice volume")
 
                             if config.sample_voice:
-                                textbutton _("Test") action Play("voice", config.sample_voice)
+                                textbutton _("Coba") action Play("voice", config.sample_voice)
 
                     if config.has_music or config.has_sound or config.has_voice:
                         null height gui.pref_spacing
 
-                        textbutton _("Mute All"):
+                        textbutton _("Bisukan semua"):
                             action Preference("all mute", "toggle")
                             style "mute_all_button"
 
@@ -897,7 +903,7 @@ screen history():
     ## Avoid predicting this screen, as it can be very large.
     predict False
 
-    use game_menu(_("History"), scroll=("vpgrid" if gui.history_height else "viewport"), yinitial=1.0, spacing=gui.history_spacing):
+    use game_menu(_("Riwayat"), scroll=("vpgrid" if gui.history_height else "viewport"), yinitial=1.0, spacing=gui.history_spacing):
 
         style_prefix "history"
 
@@ -925,7 +931,7 @@ screen history():
                     substitute False
 
         if not _history_list:
-            label _("The dialogue history is empty.")
+            label _("Riwayat dialog masih kosong.")
 
 
 ## This determines what tags are allowed to be displayed on the history screen.
@@ -984,7 +990,7 @@ screen help():
 
     default device = "keyboard"
 
-    use game_menu(_("Help"), scroll="viewport"):
+    use game_menu(_("Bantuan"), scroll="viewport"):
 
         style_prefix "help"
 
@@ -993,11 +999,11 @@ screen help():
 
             hbox:
 
-                textbutton _("Keyboard") action SetScreenVariable("device", "keyboard")
-                textbutton _("Mouse") action SetScreenVariable("device", "mouse")
+                textbutton _("Papan ketik") action SetScreenVariable("device", "keyboard")
+                textbutton _("Tetikus") action SetScreenVariable("device", "mouse")
 
                 if GamepadExists():
-                    textbutton _("Gamepad") action SetScreenVariable("device", "gamepad")
+                    textbutton _("Stik game") action SetScreenVariable("device", "gamepad")
 
             if device == "keyboard":
                 use keyboard_help
@@ -1011,103 +1017,103 @@ screen keyboard_help():
 
     hbox:
         label _("Enter")
-        text _("Advances dialogue and activates the interface.")
+        text _("Melanjutkan dialog dan menekan tombol.")
 
     hbox:
-        label _("Space")
-        text _("Advances dialogue without selecting choices.")
+        label _("Spasi")
+        text _("Melanjutkan dialog tanpa memilih pilihan.")
 
     hbox:
-        label _("Arrow Keys")
-        text _("Navigate the interface.")
+        label _("Tombol panah")
+        text _("Berpindah antar tombol.")
 
     hbox:
-        label _("Escape")
-        text _("Accesses the game menu.")
+        label _("Esc")
+        text _("Membuka menu permainan.")
 
     hbox:
         label _("Ctrl")
-        text _("Skips dialogue while held down.")
+        text _("Mempercepat dialog selama ditahan.")
 
     hbox:
         label _("Tab")
-        text _("Toggles dialogue skipping.")
+        text _("Menyalakan atau mematikan percepatan dialog.")
 
     hbox:
         label _("Page Up")
-        text _("Rolls back to earlier dialogue.")
+        text _("Kembali ke dialog sebelumnya.")
 
     hbox:
         label _("Page Down")
-        text _("Rolls forward to later dialogue.")
+        text _("Maju ke dialog berikutnya.")
 
     hbox:
         label "H"
-        text _("Hides the user interface.")
+        text _("Menyembunyikan tampilan antarmuka.")
 
     hbox:
         label "S"
-        text _("Takes a screenshot.")
+        text _("Mengambil tangkapan layar.")
 
     hbox:
         label "V"
-        text _("Toggles assistive {a=https://www.renpy.org/l/voicing}self-voicing{/a}.")
+        text _("Menyalakan atau mematikan {a=https://www.renpy.org/l/voicing}pembaca layar{/a}.")
 
     hbox:
         label "Shift+A"
-        text _("Opens the accessibility menu.")
+        text _("Membuka menu aksesibilitas.")
 
 
 screen mouse_help():
 
     hbox:
-        label _("Left Click")
-        text _("Advances dialogue and activates the interface.")
+        label _("Klik kiri")
+        text _("Melanjutkan dialog dan menekan tombol.")
 
     hbox:
-        label _("Middle Click")
-        text _("Hides the user interface.")
+        label _("Klik tengah")
+        text _("Menyembunyikan tampilan antarmuka.")
 
     hbox:
-        label _("Right Click")
-        text _("Accesses the game menu.")
+        label _("Klik kanan")
+        text _("Membuka menu permainan.")
 
     hbox:
-        label _("Mouse Wheel Up")
-        text _("Rolls back to earlier dialogue.")
+        label _("Roda tetikus ke atas")
+        text _("Kembali ke dialog sebelumnya.")
 
     hbox:
-        label _("Mouse Wheel Down")
-        text _("Rolls forward to later dialogue.")
+        label _("Roda tetikus ke bawah")
+        text _("Maju ke dialog berikutnya.")
 
 
 screen gamepad_help():
 
     hbox:
-        label _("Right Trigger\nA/Bottom Button")
-        text _("Advances dialogue and activates the interface.")
+        label _("Pelatuk kanan\nTombol A/bawah")
+        text _("Melanjutkan dialog dan menekan tombol.")
 
     hbox:
-        label _("Left Trigger\nLeft Shoulder")
-        text _("Rolls back to earlier dialogue.")
+        label _("Pelatuk kiri\nBahu kiri")
+        text _("Kembali ke dialog sebelumnya.")
 
     hbox:
-        label _("Right Shoulder")
-        text _("Rolls forward to later dialogue.")
+        label _("Bahu kanan")
+        text _("Maju ke dialog berikutnya.")
 
     hbox:
-        label _("D-Pad, Sticks")
-        text _("Navigate the interface.")
+        label _("D-Pad, stik analog")
+        text _("Berpindah antar tombol.")
 
     hbox:
-        label _("Start, Guide, B/Right Button")
-        text _("Accesses the game menu.")
+        label _("Start, Guide, tombol B/kanan")
+        text _("Membuka menu permainan.")
 
     hbox:
-        label _("Y/Top Button")
-        text _("Hides the user interface.")
+        label _("Tombol Y/atas")
+        text _("Menyembunyikan tampilan antarmuka.")
 
-    textbutton _("Calibrate") action GamepadCalibrate()
+    textbutton _("Kalibrasi") action GamepadCalibrate()
 
 
 style help_button is gui_button
@@ -1172,8 +1178,8 @@ screen confirm(message, yes_action, no_action):
                 xalign 0.5
                 spacing 150
 
-                textbutton _("Yes") action yes_action
-                textbutton _("No") action no_action
+                textbutton _("Ya") action yes_action
+                textbutton _("Tidak") action no_action
 
     ## Right-click and escape answer "no".
     key "game_menu" action no_action
@@ -1219,7 +1225,7 @@ screen skip_indicator():
         hbox:
             spacing 9
 
-            text _("Skipping")
+            text _("Mempercepat")
 
             text "▸" at delayed_blink(0.0, 1.0) style "skip_triangle"
             text "▸" at delayed_blink(0.2, 1.0) style "skip_triangle"
@@ -1530,9 +1536,9 @@ screen quick_menu():
             style "quick_menu"
             style_prefix "quick"
 
-            textbutton _("Back") action Rollback()
-            textbutton _("Skip") action Skip() alternate Skip(fast=True, confirm=True)
-            textbutton _("Auto") action Preference("auto-forward", "toggle")
+            textbutton _("Mundur") action Rollback()
+            textbutton _("Percepat") action Skip() alternate Skip(fast=True, confirm=True)
+            textbutton _("Otomatis") action Preference("auto-forward", "toggle")
             textbutton _("Menu") action ShowMenu()
 
 
@@ -1619,3 +1625,123 @@ style slider_vbox:
 style slider_slider:
     variant "small"
     xsize 900
+
+
+## Gaya menu (sama dengan halaman unggah: ungu tua, kuning, font Lilita One) ##
+
+define menu_kuning = "#ffd60a"
+define menu_ungu = "#1a0b2e"
+define menu_font = "fonts/LilitaOne.ttf"
+
+style menu_kolom is vbox:
+    xpos 110
+    yalign 0.5
+    spacing 16
+    xmaximum 760
+
+style menu_tombol_baru is menu_tombol
+style menu_tombol_baru_text is menu_tombol_text:
+    color menu_kuning
+    hover_color "#ffffff"
+
+style menu_judul is text:
+    font menu_font
+    size 130
+    color menu_kuning
+    outlines [(6, menu_ungu, 0, 0)]
+
+style menu_sub is text:
+    size 32
+    color "#ffffff"
+    outlines [(3, menu_ungu, 0, 0)]
+
+style menu_tombol_utama is button:
+    background Solid(menu_kuning)
+    hover_background Solid("#ffe766")
+    padding (44, 16)
+    xminimum 440
+style menu_tombol_utama_text is button_text:
+    font menu_font
+    size 46
+    color menu_ungu
+    hover_color menu_ungu
+
+style menu_tombol is button:
+    background Solid("#1a0b2ecc")
+    hover_background Solid("#3a0d6bee")
+    padding (44, 14)
+    xminimum 440
+style menu_tombol_text is button_text:
+    font menu_font
+    size 38
+    color "#ffffff"
+    hover_color menu_kuning
+
+style menu_judul:
+    variant "mobile"
+    size 150
+style menu_sub:
+    variant "mobile"
+    size 38
+style menu_tombol_utama:
+    variant "mobile"
+    padding (56, 24)
+    xminimum 560
+style menu_tombol_utama_text:
+    variant "mobile"
+    size 56
+style menu_tombol:
+    variant "mobile"
+    padding (56, 22)
+    xminimum 560
+style menu_tombol_text:
+    variant "mobile"
+    size 48
+
+## Menu permainan (Pengaturan, Tentang, Riwayat) memakai warna dan font yang sama.
+
+style game_menu_outer_frame:
+    background Solid("#1a0b2ed9")
+
+style navigation_button_text:
+    font menu_font
+    size 40
+    idle_color "#ffffff"
+    hover_color menu_kuning
+    selected_color menu_kuning
+    insensitive_color "#ffffff55"
+
+style game_menu_label_text:
+    font menu_font
+    color menu_kuning
+
+style pref_label_text:
+    font menu_font
+    color menu_kuning
+
+style about_label_text:
+    font menu_font
+    color menu_kuning
+
+style radio_button_text:
+    hover_color menu_kuning
+    selected_color menu_kuning
+style check_button_text:
+    hover_color menu_kuning
+    selected_color menu_kuning
+style slider_button_text:
+    hover_color menu_kuning
+style mute_all_button_text:
+    hover_color menu_kuning
+    selected_color menu_kuning
+
+style slider:
+    base_bar None
+    left_bar Solid(menu_kuning)
+    right_bar Solid("#ffffff33")
+    thumb Solid("#ffffff", xsize=14)
+    ysize 34
+
+style navigation_button_text:
+    variant "mobile"
+    size 54

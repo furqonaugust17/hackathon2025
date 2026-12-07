@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unggah dokumen Sidang Panic!!</title>
+<link rel="stylesheet" href="/style.css">
+<div class="page">
+<header class="top">
+  <span class="brand">Sidang Panic!!</span>
+  <ol class="steps" aria-label="Langkah">
+    <li id="stepToken"><span class="dot" aria-hidden="true">1</span>Token <span class="note"></span></li>
+    <li id="stepDoc"><span class="dot" aria-hidden="true">2</span>Dokumen <span class="note"></span></li>
+    <li><span class="dot" aria-hidden="true">3</span>Sidang</li>
+  </ol>
+</header>
+
+<div class="layout">
+  <aside class="louisa">
+    <p class="bubble"><span class="who">Louisa</span><span id="bubble"></span></p>
+    <div class="art"><img id="art" src="/img/louisa-bintang.webp" alt="Louisa tersenyum penuh tekad di antara kilau bintang" width="1200" height="675"></div>
+  </aside>
+
+  <main class="card">
+    <div class="intro">
+      <h1>Serahkan dokumenmu ke penguji.</h1>
+      <p>Pertanyaan disusun dari isi PDF yang kamu unggah, jadi pilih dokumen yang benar-benar ingin kamu latih.</p>
+    </div>
+
+    <form id="login" class="box" hidden>
+      <label for="token" class="label">Token</label>
+      <input id="token" name="token" type="password" autocomplete="off" required>
+      <button class="btn primary">Masuk</button>
+      <p class="muted">Belum punya token? Minta lewat DM.</p>
+      <p id="loginMsg" class="err" role="alert"></p>
+    </form>
+
+    <div id="app" hidden>
+      <div class="field">
+        <div id="jenis" class="label">Jenis dokumen</div>
+        <div class="pills" role="group" aria-labelledby="jenis">
+          <button type="button" class="pill" data-doc="thesis" aria-pressed="true">Skripsi</button>
+          <button type="button" class="pill" data-doc="proposal" aria-pressed="false">Proposal</button>
+        </div>
+      </div>
+
+      <div id="idle" class="drop">
+        <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><path d="M14 6h20l10 10v34H14z" fill="#fff" stroke="#3a0d6b" stroke-width="3" stroke-linejoin="round"/><path d="M34 6v10h10" fill="none" stroke="#3a0d6b" stroke-width="3" stroke-linejoin="round"/><path d="M28 42V28m0 0l-6 6m6-6l6 6" fill="none" stroke="#2748a8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div class="big">Tarik PDF ke sini</div>
+        <div class="muted">atau</div>
+        <label class="pick">Pilih file PDF<input id="file" type="file" accept="application/pdf,.pdf"></label>
+      </div>
+
+      <div id="selected" class="stack" hidden>
+        <div class="filebox">
+          <svg width="40" height="40" viewBox="0 0 56 56" aria-hidden="true"><path d="M14 6h20l10 10v34H14z" fill="#fff" stroke="#3a0d6b" stroke-width="3" stroke-linejoin="round"/><path d="M34 6v10h10" fill="none" stroke="#3a0d6b" stroke-width="3" stroke-linejoin="round"/></svg>
+          <div class="grow"><div class="fname" data-name></div><div class="muted"><span id="fsize"></span>, PDF</div></div>
+          <button type="button" class="btn ghost" data-reset>Ganti file</button>
+        </div>
+        <label class="consent"><input id="consent" type="checkbox"> Saya sudah membaca pemberitahuan privasi dan setuju</label>
+        <p id="consentMsg" class="err" role="alert"></p>
+        <button type="button" id="start" class="btn blue">Mulai baca dokumen</button>
+      </div>
+
+      <div id="uploading" class="panel" role="status" aria-live="polite" hidden>
+        <div class="row"><span class="fname">Mengunggah <span data-name></span></span><span id="pct">0%</span></div>
+        <div class="bar" id="barWrap" role="progressbar" aria-label="Kemajuan unggah" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="bar"></div></div>
+        <div class="muted">Jangan tutup halaman ini sampai selesai.</div>
+      </div>
+
+      <div id="reading" class="panel" role="status" aria-live="polite" hidden>
+        <div class="big">Penguji sedang membaca dokumenmu</div>
+        <ol class="stages">
+          <li><span class="ring" aria-hidden="true"></span><span class="what">Memeriksa file PDF</span><span class="state"></span></li>
+          <li><span class="ring" aria-hidden="true"></span><span class="what">Mengambil teks dari dokumen</span><span class="state"></span></li>
+          <li><span class="ring" aria-hidden="true"></span><span class="what">Menyusun pertanyaan penguji</span><span class="state"></span></li>
+        </ol>
+      </div>
+
+      <div id="ready" class="panel sun" role="status" aria-live="polite" hidden>
+        <div class="row start">
+          <span class="badge" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 14 14"><path d="M3 7.5l2.6 2.6L11 4.5" fill="none" stroke="#1a0b2e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <div><div class="big">Dokumenmu sudah dibaca</div><div class="muted fname"><span data-name></span> sudah dihapus dari penyimpanan sementara.</div></div>
+        </div>
+        <p id="backToApp" class="back"></p>
+        <div class="row wrap">
+          <button type="button" id="abandon" class="btn ghost">Pakai dokumen lain</button>
+        </div>
+      </div>
+
+      <div id="error" class="panel err-panel" role="alert" hidden>
+        <div class="row start">
+          <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3l14 25H2z" fill="#fff" stroke="#1a0b2e" stroke-width="2.5" stroke-linejoin="round"/><path d="M16 12v8M16 23.5v.5" stroke="#1a0b2e" stroke-width="2.5" stroke-linecap="round"/></svg>
+          <div><div class="big" id="errTitle">File belum bisa dipakai</div><div id="errText"></div></div>
+        </div>
+        <div class="row wrap">
+          <button type="button" id="retry" class="btn blue" hidden>Coba lagi</button>
+          <button type="button" class="btn dark" data-reset>Pilih file lain</button>
+        </div>
+      </div>
+
+      <ul class="rules">
+        <li>Format PDF</li><li>Maksimal 10 MB</li><li>Maksimal 100 halaman</li><li>Teks bisa dipilih, bukan hasil scan</li>
+      </ul>
+      <div class="privacy">
+        PDF dipakai untuk membuat pertanyaan dan menilai jawabanmu, lalu dihapus.
+        <details>
+          <summary>Baca kebijakan privasi</summary>
+          <ul>
+            <li>File PDF diunggah sementara ke penyimpanan privat (Cloudflare R2) dan dihapus segera setelah teksnya diambil; bila terjadi gangguan, tetap terhapus otomatis dalam 1 hari.</li>
+            <li>Teks dokumen, pertanyaan, dan jawaban Anda disimpan maksimal 24 jam.</li>
+            <li>Teks dokumen dan jawaban dikirim ke penyedia layanan AI pihak ketiga untuk membuat soal dan menilai.</li>
+            <li>Data diproses oleh Vercel (aplikasi), Supabase (basis data), dan Cloudflare (penyimpanan PDF sementara).</li>
+            <li>Admin mencatat nama/akun yang Anda berikan, waktu masuk, jumlah sidang, pemakaian AI, dan error (maksimal 30 hari; data token disimpan selama layanan berjalan).</li>
+            <li>Untuk meminta penghapusan data, kirim DM ke akun yang memberi Anda token.</li>
+          </ul>
+        </details>
+      </div>
+      <div class="foot"><span>Sisa sidang: <b id="remaining"></b></span><button type="button" id="logout" class="link">Keluar</button></div>
+    </div>
+  </main>
+</div>
+</div>
+<script src="/upload.js"></script>
+</html>

@@ -1,0 +1,25 @@
+# S-01: rahasia, data pemain, artefak
+.env
+.env.*
+!.env.example
+node_modules/
+uploads/
+data/
+backups/
+*.db
+*.db-wal
+*.db-shm
+*.keystore
+# kunci tanda tangan pembaruan Ren'Py
+update.pem
+# hasil npm run rilis
+dist-rilis/
+# hasil Build Distributions dari launcher Ren'Py
+renpy/*-dists/
+*.jks
+output_node.txt
+pertanyaan.json
+*.pdf
+
+# font disalin saat build
+backend/public/fonts/
