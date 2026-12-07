@@ -5,25 +5,6 @@ export const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex")
 export const randomSecret = (bytes = 32) => crypto.randomBytes(bytes).toString("base64url");
 export const safeEqual = (a, b) => crypto.timingSafeEqual(Buffer.from(sha256(String(a))), Buffer.from(sha256(String(b))));
 
-// shortcut: in-memory counters reset on restart and assume one instance (SQLite volume already forces that).
-export function limiter(max, windowMs) {
-  const hits = new Map();
-  const live = (key) => {
-    const now = Date.now();
-    let h = hits.get(key);
-    if (!h || h.until < now) {
-      if (hits.size > 10_000) for (const [k, v] of hits) if (v.until < now) hits.delete(k);
-      hits.set(key, (h = { n: 0, until: now + windowMs }));
-    }
-    return h;
-  };
-  return {
-    hit: (key) => ++live(key).n <= max,
-    blocked: (key) => live(key).n >= max,
-    reset: () => hits.clear(),
-  };
-}
-
 const argon2 = promisify(crypto.argon2);
 const ARGON = { memory: 19456, passes: 2, parallelism: 1, tagLength: 32 };
 

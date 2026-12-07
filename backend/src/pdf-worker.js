@@ -1,10 +1,11 @@
 // Runs in a child process with no environment variables (S-16).
-import { readFile } from "node:fs/promises";
 import { PDFParse } from "pdf-parse";
 import { LIMITS } from "./config.js";
 
-async function main(path) {
-  const parser = new PDFParse({ data: await readFile(path), isEvalSupported: false });
+async function main() {
+  const chunks = [];
+  for await (const c of process.stdin) chunks.push(c); // PDF datang lewat stdin: tidak menyentuh disk
+  const parser = new PDFParse({ data: Buffer.concat(chunks), isEvalSupported: false });
   try {
     if ((await parser.getInfo()).total > LIMITS.pages) return { code: "TOO_MANY_PAGES" };
     const text = (await parser.getText()).text.replace(/-- \d+ of \d+ --/g, " ").replace(/\s+/g, " ").trim();
@@ -16,4 +17,4 @@ async function main(path) {
   }
 }
 
-main(process.argv[2]).catch(() => ({ code: "BAD_PDF" })).then((r) => process.send(r, () => process.exit(0)));
+main().catch(() => ({ code: "BAD_PDF" })).then((r) => process.send(r, () => process.exit(0)));

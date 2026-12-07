@@ -1,11 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { DAY } from "../src/config.js";
-import { openDb } from "../src/db.js";
-import { backup, purge } from "../src/maintenance.js";
+import { ts } from "../src/db.js";
+import { purge } from "../src/maintenance.js";
 import { hashPassword, newTotpSecret, totpAt, verifyPassword, verifyTotp } from "../src/security.js";
 import { chunk } from "../src/quiz.js";
 import { makePdf, setup, SENTENCE, goodQuestions } from "./helpers.js";
@@ -33,26 +30,26 @@ test("token salah, dicabut, kedaluwarsa; blokir setelah gagal berulang", async (
   const s = await setup(t);
   const login = async (token, ip) => (await s.call("/api/login", { json: { token }, headers: { "x-forwarded-for": ip } })).body;
   assert.equal((await login("ngawur", "1.1.1.1")).code, "TOKEN_INVALID");
-  assert.equal((await login(s.addToken({ revoked: 1 }).token, "1.1.1.2")).code, "TOKEN_REVOKED");
-  assert.equal((await login(s.addToken({ expires: 1 }).token, "1.1.1.3")).code, "TOKEN_EXPIRED");
+  assert.equal((await login((await s.addToken({ revoked: true })).token, "1.1.1.2")).code, "TOKEN_REVOKED");
+  assert.equal((await login((await s.addToken({ expires: 1 })).token, "1.1.1.3")).code, "TOKEN_EXPIRED");
   for (let i = 0; i < 5; i++) await login("ngawur", "2.2.2.2");
-  assert.equal((await login(s.addToken().token, "2.2.2.2")).code, "RATE_LIMIT");
+  assert.equal((await login((await s.addToken()).token, "2.2.2.2")).code, "RATE_LIMIT");
   assert.equal((await s.session(undefined)).code, "AUTH");
 });
 
 test("pencabutan token berlaku seketika; logout mematikan kredensial", async (t) => {
   const s = await setup(t);
-  const { token, id } = s.addToken();
+  const { token, id } = await s.addToken();
   const a = await s.login(token), b = await s.login(token);
   await s.call("/api/logout", { cred: a, method: "POST" });
   assert.equal((await s.session(a)).code, "AUTH");
-  s.db.run("UPDATE tokens SET revoked=1 WHERE id=?", id);
+  await s.db.run("UPDATE tokens SET revoked=true WHERE id=?", id);
   assert.equal((await s.session(b)).code, "TOKEN_REVOKED");
 });
 
 test("cookie web HttpOnly, butuh header untuk aksi; tiket sekali pakai dan kedaluwarsa; tanpa CORS", async (t) => {
   const s = await setup(t);
-  const { token } = s.addToken();
+  const { token } = await s.addToken();
   const r = await s.call("/api/login", { json: { token, web: true }, headers: { origin: "https://jahat.example" } });
   assert.equal(r.body.credential, undefined);
   assert.equal(r.headers.get("access-control-allow-origin"), null);
@@ -65,7 +62,7 @@ test("cookie web HttpOnly, butuh header untuk aksi; tiket sekali pakai dan kedal
   assert.equal((await s.call("/api/ticket/redeem", { json: { ticket } })).body.ok, true);
   assert.equal((await s.call("/api/ticket/redeem", { json: { ticket } })).body.code, "TICKET_INVALID");
   const second = (await s.call("/api/ticket", { method: "POST", headers: { cookie, "x-sidang": "1" } })).body.ticket;
-  s.db.run("UPDATE tickets SET expires=1");
+  await s.db.run("UPDATE tickets SET expires=to_timestamp(1)");
   assert.equal((await s.call("/api/ticket/redeem", { json: { ticket: second } })).body.code, "TICKET_INVALID");
 });
 
@@ -79,7 +76,7 @@ test("upload: bukan PDF, terlalu besar, tanpa teks, terlalu banyak halaman, tanp
   assert.equal((await s.upload(cred, makePdf(["x"], 101))).code, "TOO_MANY_PAGES");
   assert.equal((await s.upload(cred, makePdf(), "no")).code, "CONSENT");
   assert.equal((await s.upload(undefined)).code, "AUTH");
-  assert.deepEqual(readdirSync(join(s.dir, "uploads")), []);
+  assert.equal(s.storage.objects.size, 0); // objek di R2 selalu dihapus, juga saat gagal
   assert.equal(s.llm.calls.length, 0);
 });
 
@@ -104,23 +101,24 @@ test("alur penuh: kuota 3, satu sesi aktif, kunci jawaban tidak bocor, lulus", a
 
 test("upload paralel hanya menghasilkan satu sesi dan satu potongan kuota", async (t) => {
   const s = await setup(t);
-  const { token, id } = s.addToken();
+  const { token, id } = await s.addToken();
   const cred = await s.login(token);
   s.llm.delay = 100;
   const results = await Promise.all(Array.from({ length: 5 }, () => s.upload(cred)));
   assert.equal(results.filter((r) => r.ok).length, 1);
-  assert.equal(s.db.get("SELECT used FROM tokens WHERE id=?", id).used, 1);
+  assert.equal((await s.db.get("SELECT used FROM tokens WHERE id=?", id)).used, 1);
+  assert.equal((await s.db.get("SELECT COUNT(*) n FROM sessions")).n, 1);
 });
 
 test("kegagalan AI tidak memotong kuota dan dibatasi per hari", async (t) => {
   const s = await setup(t);
-  const { token, id } = s.addToken();
+  const { token, id } = await s.addToken();
   const cred = await s.login(token);
   s.llm.fail = true;
   for (let i = 0; i < 5; i++) assert.equal((await s.upload(cred)).code, "LLM_FAIL");
   assert.equal((await s.upload(cred)).code, "GEN_LIMIT");
   assert.equal(s.llm.calls.length, 10); // 5 x (1 + 1 coba ulang)
-  assert.equal(s.db.get("SELECT used FROM tokens WHERE id=?", id).used, 0);
+  assert.equal((await s.db.get("SELECT used FROM tokens WHERE id=?", id)).used, 0);
 });
 
 test("evidence yang tidak ada di dokumen ditolak", async (t) => {
@@ -164,7 +162,7 @@ test("LLM gagal saat menilai: percobaan tidak berkurang; waktu habis bernilai 0"
   s.llm.fail = true;
   assert.equal((await s.answer(cred, q.id, "halo")).code, "LLM_FAIL");
   assert.equal((await s.session(cred)).question.attemptsLeft, 3);
-  s.db.run("UPDATE questions SET shown_at=1 WHERE id=?", q.id);
+  await s.db.run("UPDATE questions SET shown_at=to_timestamp(1) WHERE id=?", q.id);
   assert.equal((await s.answer(cred, q.id, "telat")).code, "TIME_UP");
   const state = await s.session(cred);
   assert.deepEqual([state.question.number, state.results], [2, [0]]);
@@ -173,10 +171,10 @@ test("LLM gagal saat menilai: percobaan tidak berkurang; waktu habis bernilai 0"
 test("kill switch dan batas harian menghentikan panggilan LLM", async (t) => {
   const s = await setup(t);
   const cred = await s.login();
-  s.db.setSetting("kill_switch", "1");
+  await s.db.setSetting("kill_switch", "1");
   assert.equal((await s.upload(cred)).code, "AI_OFF");
-  s.db.setSetting("kill_switch", "0");
-  s.db.setSetting("daily_tokens", "0");
+  await s.db.setSetting("kill_switch", "0");
+  await s.db.setSetting("daily_tokens", "0");
   assert.equal((await s.upload(cred)).code, "DAILY_LIMIT");
   assert.equal(s.llm.calls.length, 0);
 });
@@ -197,17 +195,21 @@ test("injeksi: teks tak tepercaya dipagari tag acak, pose liar diganti, skor di 
   assert.deepEqual([r.verdict, r.dosen[0].pose, r.dosen[0].text.length, r.mahasiswa.pose], ["sebagian", "tenang", 200, "santai"]);
 });
 
-test("data dihapus setelah 24 jam; backup tanpa isi dokumen dan bisa dipulihkan", async (t) => {
+test("data dihapus setelah 24 jam, juga secara lazy saat pemain kembali", async (t) => {
   const s = await setup(t);
   const cred = await s.login();
   await s.upload(cred);
-  const file = backup(s.db, join(s.dir, "backups"));
-  const restored = openDb(file);
-  assert.equal(restored.get("SELECT COUNT(*) n FROM tokens").n, 1);
-  assert.equal(restored.get("SELECT COUNT(*) n FROM documents").n, 0);
-  restored.raw.close();
-  purge(s.db, Date.now() + DAY + 1000);
-  for (const table of ["documents", "questions", "answers", "credentials"]) assert.equal(s.db.get(`SELECT COUNT(*) n FROM ${table}`).n, 0, table);
+  assert.equal((await s.db.get("SELECT COUNT(*) n FROM documents")).n, 1);
+  await purge(s.db, { now: Date.now() + DAY + 1000 });
+  for (const table of ["documents", "questions", "answers", "credentials"]) assert.equal((await s.db.get(`SELECT COUNT(*) n FROM ${table}`)).n, 0, table);
+
+  // lazy: data pemain yang sudah lewat 24 jam hilang begitu ia membuka sesinya, tanpa menunggu pembersih
+  const cred2 = await s.login();
+  await s.upload(cred2);
+  await s.db.run("UPDATE sessions SET created = now() - interval '25 hours' WHERE status='active'");
+  assert.equal((await s.session(cred2)).status, "expired");
+  assert.equal((await s.db.get("SELECT COUNT(*) n FROM documents")).n, 0);
+  assert.equal((await s.db.get("SELECT COUNT(*) n FROM questions")).n, 0);
 });
 
 test("admin: wajib login, 2FA, CSRF; XSS di-escape; header keamanan", async (t) => {
@@ -217,7 +219,7 @@ test("admin: wajib login, 2FA, CSRF; XSS di-escape; header keamanan", async (t) 
     assert.equal((await s.call(path, { method: "POST" })).status, 401, path);
 
   const totp = newTotpSecret();
-  s.db.run("INSERT INTO admins(username,password,totp) VALUES(?,?,?)", "bos", await hashPassword("password-panjang-sekali"), totp);
+  await s.db.run("INSERT INTO admins(username,password,totp) VALUES(?,?,?)", "bos", await hashPassword("password-panjang-sekali"), totp);
   const form = (o) => ({ method: "POST", body: new URLSearchParams(o) });
   const good = { username: "bos", password: "password-panjang-sekali", code: totpAt(totp, Math.floor(Date.now() / 30000)) };
   assert.equal((await s.call("/admin/login", form({ ...good, code: "000000x" }))).status, 401);
@@ -229,7 +231,7 @@ test("admin: wajib login, 2FA, CSRF; XSS di-escape; header keamanan", async (t) 
   const headers = { cookie: set.split(";")[0] };
 
   assert.equal((await s.call("/admin/tokens", { ...form({ label: "a" }), headers })).status, 403);
-  const csrf = s.db.get("SELECT csrf FROM admin_sessions").csrf;
+  const csrf = (await s.db.get("SELECT csrf FROM admin_sessions")).csrf;
   const made = await s.call("/admin/tokens", { ...form({ _csrf: csrf, label: "<script>alert(1)</script>" }), headers });
   assert.ok(!made.body.includes("<script>alert"));
   const token = /<code id="token-baru">([\w-]{32})<\/code>/.exec(made.body)[1];
@@ -237,25 +239,25 @@ test("admin: wajib login, 2FA, CSRF; XSS di-escape; header keamanan", async (t) 
   assert.ok(!(await s.call("/admin/tokens", { headers })).body.includes(token));
   assert.match(made.headers.get("content-security-policy"), /script-src 'self'/);
   assert.ok(made.headers.get("strict-transport-security"));
-  s.db.run("UPDATE admin_sessions SET expires=1");
+  await s.db.run("UPDATE admin_sessions SET expires=to_timestamp(1)");
   assert.equal((await s.call("/admin", { headers })).status, 303);
 });
 
 test("produksi: HTTP dialihkan ke HTTPS, cookie Secure", async (t) => {
   const s = await setup(t, { production: true });
   assert.equal((await s.call("/")).status, 308);
-  const r = await s.call("/api/login", { json: { token: s.addToken().token, web: true }, headers: { "x-forwarded-proto": "https" } });
+  const r = await s.call("/api/login", { json: { token: (await s.addToken()).token, web: true }, headers: { "x-forwarded-proto": "https" } });
   assert.match(r.headers.get("set-cookie"), /Secure/);
 });
 
 test("dashboard: aktivitas, log berlevel, saklar AI, maksimal 8 pemain, batas token AI", async (t) => {
   const s = await setup(t);
   const totp = newTotpSecret();
-  s.db.run("INSERT INTO admins(username,password,totp) VALUES(?,?,?)", "bos", await hashPassword("password-panjang-sekali"), totp);
+  await s.db.run("INSERT INTO admins(username,password,totp) VALUES(?,?,?)", "bos", await hashPassword("password-panjang-sekali"), totp);
   const form = (o) => ({ method: "POST", body: new URLSearchParams(o) });
   const login = await s.call("/admin/login", form({ username: "bos", password: "password-panjang-sekali", code: totpAt(totp, Math.floor(Date.now() / 30000)) }));
   const headers = { cookie: login.headers.get("set-cookie").split(";")[0] };
-  const csrf = s.db.get("SELECT csrf FROM admin_sessions").csrf;
+  const csrf = (await s.db.get("SELECT csrf FROM admin_sessions")).csrf;
   const post = (path, data = {}) => s.call(path, { ...form({ _csrf: csrf, ...data }), headers });
   const get = async (path) => (await s.call(path, { headers })).body;
 
@@ -273,45 +275,33 @@ test("dashboard: aktivitas, log berlevel, saklar AI, maksimal 8 pemain, batas to
 
   assert.ok((await get("/admin?askAi=1")).includes("Yakin matikan semua?"));
   assert.equal((await post("/admin/ai", { on: "0", back: "https://jahat.example" })).headers.get("location"), "/admin?ok=aioff");
-  assert.equal(s.db.setting("kill_switch"), "1");
+  assert.equal(await s.db.setting("kill_switch"), "1");
   await post("/admin/ai", { on: "1" });
-  assert.equal(s.db.setting("kill_switch"), "0");
+  assert.equal(await s.db.setting("kill_switch"), "0");
 
   await post("/admin/settings", { daily_tokens: "60" });
   assert.equal((await s.upload(cred)).code, "DAILY_LIMIT");
 
-  const used = s.db.get("SELECT SUM(ai_tokens) n FROM events").n;
-  s.db.run("UPDATE tokens SET label='HapusSaya' WHERE id=1");
+  const used = (await s.db.get("SELECT SUM(ai_tokens) n FROM events")).n;
+  await s.db.run("UPDATE tokens SET label='HapusSaya' WHERE id=1");
   assert.equal((await post("/admin/tokens/1/delete")).status, 303);
   for (const path of ["/admin", "/admin/tokens", "/admin/activity", "/admin/logs"]) assert.ok(!(await get(path)).includes("HapusSaya"), path);
-  for (const table of ["tokens", "sessions", "documents", "questions", "answers", "credentials"]) assert.equal(s.db.get(`SELECT COUNT(*) n FROM ${table}`).n, 0, table);
-  assert.equal(s.db.get("SELECT COUNT(*) n FROM events WHERE token_id=1").n, 0);
-  assert.equal(s.db.get("SELECT SUM(ai_tokens) n FROM events").n, used);
+  for (const table of ["tokens", "sessions", "documents", "questions", "answers", "credentials"]) assert.equal((await s.db.get(`SELECT COUNT(*) n FROM ${table}`)).n, 0, table);
+  assert.equal((await s.db.get("SELECT COUNT(*) n FROM events WHERE token_id=1")).n, 0);
+  assert.equal((await s.db.get("SELECT SUM(ai_tokens) n FROM events")).n, used);
   assert.equal((await s.session(cred)).code, "AUTH");
 
-  for (let i = s.db.get("SELECT COUNT(*) n FROM tokens").n; i < 8; i++) s.addToken();
-  s.db.run("UPDATE tokens SET used=0");
+  for (let i = (await s.db.get("SELECT COUNT(*) n FROM tokens")).n; i < 8; i++) await s.addToken();
+  await s.db.run("UPDATE tokens SET used=0");
   assert.equal((await post("/admin/tokens", { label: "kesembilan" })).status, 409);
-  s.db.run("UPDATE tokens SET revoked=1 WHERE id=(SELECT MIN(id) FROM tokens)");
+  await s.db.run("UPDATE tokens SET revoked=true WHERE id=(SELECT MIN(id) FROM tokens)");
   assert.equal((await post("/admin/tokens", { label: "pengganti" })).status, 200);
-});
-
-test("database lama ditambah kolom tanpa kehilangan data", async (t) => {
-  const s = await setup(t);
-  const path = join(s.dir, "lama.db");
-  const old = new DatabaseSync(path);
-  old.exec("CREATE TABLE events(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, type TEXT NOT NULL, token_id INTEGER, detail TEXT NOT NULL DEFAULT '', ai_tokens INTEGER NOT NULL DEFAULT 0); INSERT INTO events(at,type,detail) VALUES(1,'admin','lama')");
-  old.close();
-  const db = openDb(path);
-  db.log("answer", null, "baru", 0, { cost: 5, step: "1 dari 5" });
-  assert.deepEqual(db.all("SELECT detail, cost FROM events ORDER BY id").map((e) => [e.detail, e.cost]), [["lama", 0], ["baru", 5]]);
-  db.raw.close();
 });
 
 test("keamanan dashboard: CSP ketat, tolak lintas situs, kunci 2FA, injeksi, form ulang, pesan aman", async (t) => {
   const s = await setup(t);
   const totp = newTotpSecret();
-  s.db.run("INSERT INTO admins(username,password,totp) VALUES(?,?,?)", "bos", await hashPassword("password-panjang-sekali"), totp);
+  await s.db.run("INSERT INTO admins(username,password,totp) VALUES(?,?,?)", "bos", await hashPassword("password-panjang-sekali"), totp);
   const now = () => totpAt(totp, Math.floor(Date.now() / 30000));
   const form = (o, headers = {}) => ({ method: "POST", body: new URLSearchParams(o), headers });
   let ip = 0;
@@ -333,7 +323,7 @@ test("keamanan dashboard: CSP ketat, tolak lintas situs, kunci 2FA, injeksi, for
 
   const ok = await login({});
   const headers = { cookie: ok.headers.get("set-cookie").split(";")[0] };
-  const csrf = s.db.get("SELECT csrf FROM admin_sessions").csrf;
+  const csrf = (await s.db.get("SELECT csrf FROM admin_sessions")).csrf;
   const post = (path, data = {}, extra = {}) => s.call(path, form({ _csrf: csrf, ...data }, { ...headers, ...extra }));
   assert.equal((await post("/admin/revoke-all", {}, { "sec-fetch-site": "same-site" })).status, 403);
   assert.equal((await post("/admin/revoke-all", { _csrf: "salah" })).status, 403);
@@ -341,13 +331,13 @@ test("keamanan dashboard: CSP ketat, tolak lintas situs, kunci 2FA, injeksi, for
 
   assert.equal((await post("/admin/tokens", { label: "Ani", once: "abc" })).status, 200);
   assert.equal((await post("/admin/tokens", { label: "Ani", once: "abc" })).status, 409);
-  assert.equal(s.db.get("SELECT COUNT(*) n FROM tokens").n, 1);
+  assert.equal((await s.db.get("SELECT COUNT(*) n FROM tokens")).n, 1);
   const refilled = await post("/admin/tokens", { label: "", instagram: "@tetap" });
   assert.ok(refilled.body.includes('value="@tetap"'));
 
   const get = async (path) => (await s.call(path, { headers })).body;
   assert.ok((await get("/admin/tokens?wipe=1")).includes("Hapus pemain Ani?"));
-  assert.equal(s.db.get("SELECT COUNT(*) n FROM tokens").n, 1); // GET tidak mengubah apa pun
+  assert.equal((await s.db.get("SELECT COUNT(*) n FROM tokens")).n, 1); // GET tidak mengubah apa pun
   for (const q of ["ok=%3Cscript%3E", "ok=__proto__", "ok=constructor", "level=%27%20OR%201=1", "ask[]=1"]) {
     const r = await s.call(`/admin/logs?${q}`, { headers });
     assert.equal(r.status, 200, q);
@@ -356,7 +346,7 @@ test("keamanan dashboard: CSP ketat, tolak lintas situs, kunci 2FA, injeksi, for
   assert.equal((await post("/admin/settings", { daily_tokens: "1e9" })).headers.get("location"), "/admin?ok=badlimit");
 
   // password bocor: kode 2FA ditebak dari banyak IP, akun terkunci walau kode kemudian benar
-  s.db.run("UPDATE admins SET totp_step=0");
+  await s.db.run("UPDATE admins SET totp_step=0");
   for (let i = 0; i < 5; i++) assert.equal((await login({ code: "abcdef" })).status, 401);
   assert.equal((await login({})).status, 401);
 });

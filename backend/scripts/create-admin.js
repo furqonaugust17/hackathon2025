@@ -1,6 +1,4 @@
 // Usage: npm run create-admin -- <username>   (password typed at the prompt; re-running resets password and 2FA)
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
 import readline from "node:readline";
 import { Writable } from "node:stream";
 import { loadConfig } from "../src/config.js";
@@ -16,11 +14,11 @@ const password = await new Promise((r) => { rl.question("Password (min 12 karakt
 rl.close();
 if (password.length < 12) { console.error("\nPassword terlalu pendek."); process.exit(1); }
 
-const { dataDir } = loadConfig();
-mkdirSync(dataDir, { recursive: true });
-const db = openDb(join(dataDir, "app.db"));
+const cfg = loadConfig();
+const db = openDb(cfg.databaseUrl, { ssl: cfg.databaseSsl });
 const totp = newTotpSecret();
-db.run(`INSERT INTO admins(username,password,totp) VALUES(?,?,?)
+await db.run(`INSERT INTO admins(username,password,totp) VALUES(?,?,?)
   ON CONFLICT(username) DO UPDATE SET password=excluded.password, totp=excluded.totp, totp_step=0`, username, await hashPassword(password), totp);
-db.run("DELETE FROM admin_sessions WHERE admin_id=(SELECT id FROM admins WHERE username=?)", username);
+await db.run("DELETE FROM admin_sessions WHERE admin_id=(SELECT id FROM admins WHERE username=?)", username);
+await db.close();
 console.log(`\nAdmin "${username}" tersimpan.\nTambahkan ke aplikasi authenticator (hanya tampil sekali):\n  Secret: ${totp}\n  otpauth://totp/Sidang:${encodeURIComponent(username)}?secret=${totp}&issuer=Sidang`);
