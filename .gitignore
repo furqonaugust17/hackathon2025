@@ -14,6 +14,8 @@ backups/
 update.pem
 # hasil npm run rilis
 dist-rilis/
+# hasil Build Distributions dari launcher Ren'Py
+renpy/*-dists/
 *.jks
 output_node.txt
 pertanyaan.json
