@@ -21,12 +21,12 @@ init python:
             return renpy.emscripten.run_script_string("location.origin")
         return server_url.rstrip("/")
 
-    def api(path, body=None, timeout=30):
+    def api(path, body=None, timeout=30, layar="memuat"):
         # S-23: kredensial hanya di renpy.session (tidak masuk save); di web berupa cookie HttpOnly
         headers = {"x-sidang": "1"}
         if renpy.session.get("credential"):
             headers["Authorization"] = "Bearer " + renpy.session["credential"]
-        renpy.show_screen("memuat")
+        renpy.show_screen(layar)
         try:
             return renpy.fetch(backend_url() + "/api" + path, json=body, headers=headers, timeout=timeout, result="json")
         except Exception as e:
@@ -35,7 +35,7 @@ init python:
                 raise
             return {"ok": False, "code": "NETWORK", "message": "Tidak bisa menghubungi server."}
         finally:
-            renpy.hide_screen("memuat")
+            renpy.hide_screen(layar)
 
     def ke_halaman_web():
         renpy.emscripten.run_script("location.href = '/'")
@@ -115,8 +115,19 @@ init python:
 
     def kirim_jawaban(question_id, answer):
         """Mengirim sampai berhasil atau pertanyaan sudah tidak bisa dijawab. Aman diulang."""
+        # selama dinilai: satu penguji tampak menimbang jawaban, Louisa menunggu dengan cemas
+        penguji = store.penguji_menilai = renpy.random.choice(["bob-berpikir", "jefri-berpikir"])
+        renpy.show(penguji, at_list=[right, posisi_dosen])
+        renpy.show("louisa-takut", at_list=[posisi_mc, idle_mc])
+        try:
+            return kirim_ulang(question_id, answer)
+        finally:
+            renpy.hide(penguji)
+            renpy.hide("louisa-takut")
+
+    def kirim_ulang(question_id, answer):
         while True:
-            r = api("/answer", {"questionId": question_id, "answer": answer}, timeout=90)
+            r = api("/answer", {"questionId": question_id, "answer": answer}, timeout=90, layar="menilai")
             if r["ok"]:
                 return r
             renpy.say(None, esc(r["message"]))
@@ -174,6 +185,28 @@ screen memuat():
         padding (60, 40)
         text "Tunggu sebentar..."
 
+## Saat jawaban dinilai: kalimat bergiliran dan titik yang bergerak, menggantikan "Tunggu sebentar".
+## Kalimat mengikuti penguji yang sedang tampil.
+default penguji_menilai = "bob-berpikir"
+define MENILAI = {
+    "bob-berpikir": ["Para penguji sedang menimbang jawabanmu", "Pak Bob membolak-balik dokumenmu", "Pak Bob mengangguk pelan", "Para penguji saling berbisik"],
+    "jefri-berpikir": ["Para penguji sedang menimbang jawabanmu", "Pak Jeffri mengernyitkan dahi", "Pak Jeffri mencocokkan dengan dokumenmu", "Para penguji saling berbisik"],
+}
+
+screen menilai():
+    zorder 200
+    $ kalimat = MENILAI.get(penguji_menilai, MENILAI["bob-berpikir"])
+    default i = 0
+    default titik = 1
+    timer 0.5 repeat True action SetScreenVariable("titik", titik % 3 + 1)
+    timer 2.5 repeat True action SetScreenVariable("i", (i + 1) % len(kalimat))
+    frame:
+        xalign 0.5
+        yalign 0.97
+        xsize 1200
+        padding (40, 24)
+        text kalimat[i] + "." * titik size 34 xalign 0.5
+
 screen tunggu_upload():
     modal True
     frame:
@@ -193,6 +226,8 @@ screen jawab(q, total):
     default isi = ""
     default sisa = q["secondsLeft"]
     timer 1.0 repeat True action If(sisa > 1, SetScreenVariable("sisa", sisa - 1), Return(("timeout", isi)))
+    # Louisa berpikir selama mengetik; begitu ada jawaban, ia mendapat ide
+    add ("louisa-dapat-ide" if isi.strip() else "louisa-bingung") at louisa_mikir
     frame:
         xalign 0.5
         ypos 20
@@ -210,6 +245,14 @@ screen jawab(q, total):
                 spacing 60
                 textbutton "Kirim" action If(isi.strip(), Return(("kirim", isi)), NullAction())
                 textbutton "Lewati" action Return(("lewati", ""))
+
+## kecil dan di bawah kotak jawaban supaya wajahnya tidak tertutup
+transform louisa_mikir:
+    xalign 0.03 yalign 1.0 zoom 0.36 yoffset 0
+    block:
+        linear 1.2 yoffset -6
+        linear 1.2 yoffset 0
+        repeat
 
 screen tombol_keluar():
     zorder 100

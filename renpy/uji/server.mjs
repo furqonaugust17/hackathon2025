@@ -24,7 +24,8 @@ const storage = { ...raw, presignPut: async (key, size) => { await raw.presignPu
 let fails = 0;
 const nasty = "[config] {b}x{/b} 【a|b】 %s";
 const client = { chat: { completions: { create: async ({ messages }) => {
-  await new Promise((r) => setTimeout(r, 700));
+  // penilaian dibuat lebih lama supaya layar "menilai" sempat terfoto
+  await new Promise((r) => setTimeout(r, messages[0].content.startsWith("Kamu menilai") ? 2500 : 700));
   let data;
   if (!messages[0].content.startsWith("Kamu menilai")) {
     data = goodQuestions();

@@ -123,7 +123,7 @@ label opening_sidang:
     scene kampus
     show teddy-santai at right,posisi_dosen
     with dissolve
-    dospem "Selamat siang, Louisa. Sudah siap? Semoga lebih siap dari server API-mu yang kemarin error terus."
+    dospem "Selamat siang, Louisa. Sudah siap? Tenang saja, kami hanya ingin tahu seberapa paham kamu dengan penelitianmu sendiri."
     hide teddy-santai
     show teddy-senang at right,posisi_dosen
     dospem "Baik, sebelum mulai, saya jelaskan aturan singkat sidang hari ini."
