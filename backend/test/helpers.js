@@ -64,7 +64,10 @@ export async function setup(t, cfgExtra = {}, { db: shared } = {}) {
     return { token, id: r.id };
   }
   let ip = 1;
+  // seperti game versi terbaru; uji versi mengirim header sendiri (null = tanpa header)
   async function call(path, { cred, json, headers = {}, ...opt } = {}) {
+    if (!("x-client-version" in headers)) headers["x-client-version"] = "1.0.0";
+    if (headers["x-client-version"] === null) delete headers["x-client-version"];
     if (cred) headers.authorization = `Bearer ${cred}`;
     if (json) { headers["content-type"] = "application/json"; opt.body = JSON.stringify(json); opt.method ??= "POST"; }
     const res = await fetch(base + path, { redirect: "manual", ...opt, headers });

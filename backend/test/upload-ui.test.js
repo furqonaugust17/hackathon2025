@@ -91,7 +91,7 @@ test("file bukan PDF dan di atas 10 MB ditolak di browser tanpa meminta URL ungg
 
 test("server tetap menolak docType tidak valid dan file bukan PDF yang lolos dari browser", { skip }, async (t) => {
   const { s, page } = await open(t);
-  const bad = await page.evaluate(() => fetch("/api/uploads/init", { method: "POST", headers: { "x-sidang": "1", "content-type": "application/json" },
+  const bad = await page.evaluate(() => fetch("/api/uploads/init", { method: "POST", headers: { "x-sidang": "1", "x-client-version": "1.0.0", "content-type": "application/json" },
     body: JSON.stringify({ size: 100, consent: "yes", docType: "skripsi" }) }).then((r) => r.json()));
   assert.equal(bad.code, "BAD_DOC_TYPE");
   // berkas bernama .pdf tapi isinya bukan PDF: browser meloloskan, server menolak

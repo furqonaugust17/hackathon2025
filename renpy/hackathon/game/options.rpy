@@ -139,7 +139,8 @@ define gui.show_name = True
 
 ## The version of the game.
 
-define config.version = "1.0"
+## Semver MAJOR.MINOR.PATCH; dikirim ke server sebagai X-Client-Version dan dibandingkan dengan latest.json.
+define config.version = "1.0.0"
 
 ## Semua teks bawaan Ren'Py (konfirmasi, notifikasi) memakai terjemahan di tl/indonesian.
 define config.language = "indonesian"

@@ -45,6 +45,7 @@ image bob_tenang = "bob/bob-tenang.png"
 ## Logo dibuka saat game dijalankan, lalu memudar ke menu utama. Klik/ketuk untuk melewati.
 label splashscreen:
     scene black
+    $ cek_versi()
     show logo-splash with Dissolve(0.6)
     $ renpy.pause(2.0)
     scene black with Dissolve(0.8)

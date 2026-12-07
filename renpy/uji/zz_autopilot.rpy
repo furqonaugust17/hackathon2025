@@ -22,8 +22,8 @@ init 999 python:
             import requests
             base, ticket = url.split("/#ticket=")
             s = requests.Session()
-            H = {"x-sidang": "1"}
-            r = s.post(base + "/api/ticket/redeem", json={"ticket": ticket}).json()
+            H = {"x-sidang": "1", "x-client-version": config.version}
+            r = s.post(base + "/api/ticket/redeem", headers=H, json={"ticket": ticket}).json()
             pdf = open(PDF, "rb").read()
             init = s.post(base + "/api/uploads/init", headers=H, json={"size": len(pdf), "consent": "yes"}).json()
             put = requests.put(init["url"], headers=init["headers"], data=pdf).status_code if init.get("ok") else None
@@ -120,6 +120,7 @@ init 999 python:
             return
         if renpy.get_screen("main_menu") and not st.get("menu_foto"):
             st["menu_foto"] = time.time()
+            catat("VERSI", renpy.session.get("versi"))
             foto("menu-utama")
             renpy.run(ShowMenu("preferences"))
             return

@@ -8,6 +8,8 @@ export function loadConfig(env = process.env) {
     production: env.NODE_ENV === "production",
     trustProxy: Number(env.TRUST_PROXY || 0),
     llm: { baseURL: env.LLM_BASE_URL, apiKey: env.LLM_API_KEY, model: env.LLM_MODEL },
+    // latest.json di bucket pembaruan (HTTPS); kosong = tanpa batas versi minimum
+    update: { manifestUrl: env.UPDATE_MANIFEST_URL },
   };
 }
 
