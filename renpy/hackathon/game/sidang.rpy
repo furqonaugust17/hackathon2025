@@ -79,7 +79,7 @@ init python:
                 pilih([("Keluar", True)])
                 renpy.jump("keluar")
             elif renpy.emscripten:
-                renpy.say(None, "Belum ada sidang yang siap. Upload dokumen di halaman utama.")
+                renpy.say(None, "Belum ada sidang yang siap. Unggah dokumen di halaman utama.")
                 ke_halaman_web()
             else:
                 tunggu_upload()
