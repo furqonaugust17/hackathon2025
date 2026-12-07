@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import postgres from "postgres";
 import { createApp } from "../src/app.js";
 import { ts } from "../src/db.js";
-import { SENTENCE, TEST_DB, freshDb, makePdf, setup } from "./helpers.js";
+import { SENTENCE, TEST_DB, freshDb, goodQuestions, makePdf, setup } from "./helpers.js";
 
 const big = (n) => Buffer.concat([Buffer.from("%PDF-"), Buffer.alloc(n)]);
 
@@ -223,4 +223,24 @@ test("URL unggah R2: tipe dan ukuran ikut ditandatangani, berlaku 5 menit, gaya 
   assert.equal(url.origin + url.pathname, "https://acc123.r2.cloudflarestorage.com/sidang-pdf/kunci-acak");
   assert.deepEqual(url.searchParams.get("X-Amz-SignedHeaders").split(";"), ["content-length", "content-type", "host"]);
   assert.equal(url.searchParams.get("X-Amz-Expires"), "300");
+});
+
+test("kutipan benar tetapi nomor chunk salah dari model: diterima dan nomornya dikoreksi server", async (t) => {
+  const s = await setup(t);
+  const lines = Array.from({ length: 60 }, (_, i) => `Bagian nomor ${i} membahas topik khusus nomor ${i} secara rinci dan lengkap`);
+  const reply = goodQuestions();
+  reply.questions.forEach((q) => { q.evidence = lines[1]; q.chunkIds = [2]; }); // kutipan ada di chunk 0, model menyebut chunk 2
+  s.llm.reply = reply;
+  const cred = await s.login();
+  await s.extract(cred, makePdf(lines));
+  assert.equal((await s.post(cred, "/api/session/generate")).ok, true);
+  const q = JSON.parse((await s.db.get("SELECT data FROM questions ORDER BY idx LIMIT 1")).data);
+  assert.deepEqual(q.chunkIds, [0]);
+  // kutipan yang berbeda satu kata dari dokumen tetap ditolak
+  const bad = goodQuestions();
+  bad.questions[0].evidence = lines[1].replace("khusus", "umum");
+  s.llm.reply = bad;
+  const c2 = await s.login();
+  await s.extract(c2, makePdf(lines));
+  assert.equal((await s.post(c2, "/api/session/generate")).code, "LLM_FAIL");
 });

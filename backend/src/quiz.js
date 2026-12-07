@@ -9,7 +9,9 @@ export const POSES = {
   mahasiswa: ["bingung", "nangis", "percaya-diri", "santai", "sombong", "takut", "tengil"],
 };
 
-export function chunk(text, size = 1500, overlap = 200) {
+const OVERLAP = 200;
+
+export function chunk(text, size = 1500, overlap = OVERLAP) {
   const out = [];
   for (let i = 0; i < text.length; i += size - overlap) {
     out.push(text.slice(i, i + size));
@@ -33,18 +35,28 @@ function fence(parts) {
   };
 }
 
-const norm = (s) => s.toLowerCase().replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim();
+// huruf dan angka saja: tanda baca, spasi, dan tanda hubung akibat PDF tidak membuat kutipan yang benar ditolak
+const alnum = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 const text = (max) => z.string().trim().min(1).max(max);
 
 function questionSchema(chunks) {
+  const whole = alnum(chunks[0] + chunks.slice(1).map((c) => c.slice(OVERLAP)).join("")); // teks asli tanpa tumpang tindih
+  const flat = chunks.map(alnum);
+  // Model sering salah menyebut nomor chunk walau kutipannya benar. Nomor dihitung ulang dari letak kutipan, karena
+  // penilai membaca chunk itu sebagai bukti.
+  const locate = (evidence, fallback) => {
+    const e = alnum(evidence), ids = flat.flatMap((c, i) => (c.includes(e) || c.includes(e.slice(0, 25)) || c.includes(e.slice(-25)) ? [i] : []));
+    return ids.length ? ids.slice(0, 4) : fallback;
+  };
   const question = z.object({
     question: text(300),
     referenceAnswer: text(800),
     keyPoints: z.array(text(200)).min(1).max(6),
     chunkIds: z.array(z.number().int()).min(1).max(4),
     evidence: text(400).min(20),
-  }).refine((q) => q.chunkIds.every((i) => chunks[i] !== undefined) && q.chunkIds.some((i) => norm(chunks[i]).includes(norm(q.evidence))),
-    "evidence tidak ada di chunk");
+  }).refine((q) => alnum(q.evidence).length >= 15 && whole.includes(alnum(q.evidence)), "evidence tidak ada di dokumen")
+    .transform((q) => ({ ...q, chunkIds: locate(q.evidence, q.chunkIds.filter((i) => chunks[i] !== undefined)) }))
+    .refine((q) => q.chunkIds.length > 0, "chunk tidak ditemukan");
   return z.object({ questions: z.array(question).length(LIMITS.questions) });
 }
 

@@ -79,12 +79,12 @@ Uji berjalan pada **Postgres 17 lokal** dan **R2 palsu**; belum ada yang diuji d
 | Item | Status | Bukti / catatan |
 |---|---|---|
 | S-40 bucket privat | ⬜ | Tindakan pemilik. Kode tidak pernah menerbitkan URL baca; objek hanya dibaca dan dihapus server. |
-| S-41 token R2 terbatas | ⬜ | Tindakan pemilik; hanya di environment Vercel. |
-| S-42 URL unggah | 🟡 | Uji: berlaku 300 dtk, kunci acak, `content-type` dan `content-length` ikut ditandatangani (diperiksa pada URL hasil SDK, offline), hanya terbit setelah token, kuota, sesi, laju; satu unggahan aktif per token (indeks unik); milik orang lain ditolak. Perilaku R2 asli terhadap tanda tangan belum dicoba. |
-| S-43 CORS bucket | ⬜ | Tindakan pemilik. CSP halaman unggah hanya menambah origin R2 proyek (diuji). |
-| S-44 batas 10 MB | 🟡 | Uji dengan R2 yang "melanggar" batas: objek > 10 MB ditolak sebelum diunduh, ukuran berbeda dari yang diumumkan ditolak, unduhan dibatasi, objek selalu dihapus. Aturan siklus hidup dan penegakan ukuran oleh R2: **[VERIFIKASI]** dan ⬜. |
+| S-41 token R2 terbatas | 🟡 | Token yang dipakai tidak bisa membaca CORS maupun lifecycle bucket (AccessDenied), tetapi bisa PUT/GET/DELETE objek. Cakupan ke bucket lain belum dicoba. Hanya di environment Vercel: tindakan pemilik. |
+| S-42 URL unggah | ✅ | Uji: berlaku 300 dtk, kunci acak, `content-type` dan `content-length` ikut ditandatangani (diperiksa pada URL hasil SDK, offline), hanya terbit setelah token, kuota, sesi, laju; satu unggahan aktif per token (indeks unik); milik orang lain ditolak. **R2 asli (7 Des):** PUT dengan `Content-Type` lain dan PUT dengan ukuran lain sama-sama ditolak 403 `SignatureDoesNotMatch`. |
+| S-43 CORS bucket | 🟡 | Preflight dari origin asing dan dari `localhost:3100` ditolak 403 (tanpa `Access-Control-Allow-Origin`). Bahwa domain produksi diizinkan belum diuji. CSP halaman unggah hanya menambah origin R2 proyek (diuji). |
+| S-44 batas 10 MB | 🟡 | Uji dengan R2 yang "melanggar" batas: objek > 10 MB ditolak sebelum diunduh, ukuran berbeda dari yang diumumkan ditolak, unduhan dibatasi, objek selalu dihapus. Penegakan ukuran oleh R2 terbukti (lihat S-42). Aturan siklus hidup: token aplikasi tidak bisa membaca konfigurasi bucket (AccessDenied), jadi keberadaannya ⬜ dicek pemilik di dashboard. |
 | S-45 RLS | 🟡 | Uji: semua tabel ber-RLS; role seperti `anon` melihat 0 baris dan tidak bisa menulis. Belum dicoba di Supabase (Data API, kunci anon/service_role). |
-| S-46 role aplikasi | 🟡 | Uji dari `scripts/create-app-role.sql`: bisa CRUD, tidak bisa membaca `schema_migrations`, membuat/menghapus tabel, atau mematikan RLS. Belum dicoba di Supabase. |
+| S-46 role aplikasi | 🟡 | Uji dari `scripts/create-app-role.sql`: bisa CRUD, tidak bisa membaca `schema_migrations`, membuat/menghapus tabel, atau mematikan RLS. Di Supabase asli: role `sidang_app` bisa dipakai aplikasi (login, unggah, buat soal, jawab), dan `schema_migrations` ditolak (kode 42501). |
 | S-47 rate limit di database | ✅ | Uji dua instance berbagi blokir login; hitung atomik (upsert). |
 | S-48 transisi status di database | ✅ | Uji: 5 `generate` paralel memanggil LLM sekali; penilaian ganda sekali; batas AI dicadangkan atomik (4 paralel, hanya 2 lolos); sesi `generating` macet menjadi `failed`; percobaan ulang maksimal 3. |
 | S-49 cron | ✅ | Uji: tanpa header, rahasia salah, tanpa skema Bearer, dan `CRON_SECRET` tidak diisi semuanya 401. |
