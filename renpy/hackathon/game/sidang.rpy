@@ -2,7 +2,7 @@
 ## Server memegang token, kuota, timer, skor, dan kunci jawaban; game hanya menampilkan.
 
 # Ganti dengan domain HTTPS sebelum build APK/desktop (versi web memakai domain halamannya sendiri).
-define server_url = "https://GANTI-DENGAN-DOMAIN-ANDA"
+define server_url = "https://sidang-panic-app.furqonaugust.id"
 # S-21: tanpa format lama %(nama)s pada dialog; teks AI berisi % tidak boleh membaca variabel game
 define config.old_substitutions = False
 define config.rollback_enabled = False
@@ -34,7 +34,7 @@ init python:
             if type(e).__name__ not in ("FetchError", "JSONDecodeError", "ValueError"):
                 raise
             if getattr(e, "status_code", None) == 426:
-                return {"ok": False, "code": "UPDATE_REQUIRED", "message": "Versi game ini sudah tidak didukung. Perbarui game untuk melanjutkan."}
+                wajib_perbarui()
             return {"ok": False, "code": "NETWORK", "message": "Tidak bisa menghubungi server."}
         finally:
             renpy.hide_screen(layar)

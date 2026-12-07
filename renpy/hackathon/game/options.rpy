@@ -159,6 +159,10 @@ define gui.about = _p("""
 
 define build.name = "hackathon"
 
+## Membuat updates.json, updates.ecdsa, dan rpu/ untuk pembaru desktop (lihat pembaruan.rpy).
+## Kunci tanda tangan update.pem dibuat launcher di folder proyek: jangan di-commit, cadangkan.
+define build.include_update = True
+
 ## S-22: build rilis tanpa mode developer dan konsol.
 define config.developer = False
 define config.console = False
@@ -342,6 +346,9 @@ init python:
     build.classify('**.bak', None)
     build.classify('**/.**', None)
     build.classify('**/#**', None)
+    # rahasia rilis di folder proyek tidak boleh ikut terbungkus
+    build.classify('update.pem', None)
+    build.classify('**.keystore', None)
     build.classify('**/thumbs.db', None)
     build.classify('game/saves/**', None)
     build.classify('game/cache/**', None)

@@ -38,9 +38,11 @@ const client = { chat: { completions: { create: async ({ messages }) => {
   }
   return { choices: [{ message: { content: JSON.stringify(data) } }], usage: { total_tokens: 1 } };
 } } } };
+// UJI_MANIFEST: isi latest.json palsu untuk skenario pembaruan
+const manifestUji = process.env.UJI_MANIFEST ? { manifestUrl: "https://uji.invalid/latest.json", fetch: async () => ({ ok: true, json: async () => JSON.parse(process.env.UJI_MANIFEST) }) } : undefined;
 const outer = express();
 outer.put("/uji-r2/:key", express.raw({ type: "*/*", limit: "11mb" }), (req, res) => {
   try { raw.put(req.params.key, req.body, req.headers["content-type"]); res.sendStatus(200); } catch { res.sendStatus(403); }
 });
-outer.use(createApp({ db, client, storage, cfg: { production: false, trustProxy: 0, llm: { model: "palsu" } } }));
+outer.use(createApp({ db, client, storage, cfg: { production: false, trustProxy: 0, llm: { model: "palsu" }, update: manifestUji } }));
 outer.listen(3777, "127.0.0.1", () => console.log("siap", schema));

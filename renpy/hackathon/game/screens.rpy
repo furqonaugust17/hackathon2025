@@ -356,21 +356,31 @@ screen main_menu():
     add gui.main_menu_background
     add "gradasi-kiri"
 
-    vbox:
-        style "menu_kolom"
+    $ status_versi = info_versi().get("status")
 
-        text "Sidang Panic!!" style "menu_judul"
-        text _("Latihan sidang skripsi dan proposal bersama penguji AI") style "menu_sub"
+    ## Versi terlalu lama: hanya tombol perbarui, tanpa tombol main.
+    if status_versi == "update_required":
+        use kartu_versi(True)
 
-        null height 30
+    else:
+        vbox:
+            style "menu_kolom"
 
-        textbutton _("Mulai Sidang") style "menu_tombol_utama" action Start()
-        textbutton _("Pengaturan") style "menu_tombol" action ShowMenu("preferences")
-        textbutton _("Tentang") style "menu_tombol" action ShowMenu("about")
+            text "Sidang Panic!!" style "menu_judul"
+            text _("Latihan sidang skripsi dan proposal bersama penguji AI") style "menu_sub"
 
-        ## Android dan iOS tidak memakai tombol keluar.
-        if renpy.variant("pc"):
-            textbutton _("Keluar") style "menu_tombol" action Quit(confirm=False)
+            null height 30
+
+            textbutton _("Mulai Sidang") style "menu_tombol_utama" action Start()
+            textbutton _("Pengaturan") style "menu_tombol" action ShowMenu("preferences")
+            textbutton _("Tentang") style "menu_tombol" action ShowMenu("about")
+
+            if status_versi == "update_available":
+                textbutton _("Versi baru tersedia") style "menu_tombol_baru" action Show("versi_baru")
+
+            ## Android dan iOS tidak memakai tombol keluar.
+            if renpy.variant("pc"):
+                textbutton _("Keluar") style "menu_tombol" action Quit(confirm=False)
 
 
 style main_menu_frame is empty
@@ -1628,6 +1638,11 @@ style menu_kolom is vbox:
     yalign 0.5
     spacing 16
     xmaximum 760
+
+style menu_tombol_baru is menu_tombol
+style menu_tombol_baru_text is menu_tombol_text:
+    color menu_kuning
+    hover_color "#ffffff"
 
 style menu_judul is text:
     font menu_font
