@@ -246,12 +246,13 @@ screen jawab(q, total):
                 textbutton "Kirim" action If(isi.strip(), Return(("kirim", isi)), NullAction())
                 textbutton "Lewati" action Return(("lewati", ""))
 
-## kecil dan di bawah kotak jawaban supaya wajahnya tidak tertutup
+## ukuran dan posisi sama dengan Louisa di adegan lain (posisi_mc), hanya diturunkan supaya kepalanya di bawah kotak jawaban
 transform louisa_mikir:
-    xalign 0.03 yalign 1.0 zoom 0.36 yoffset 0
+    # posisi_mc menempatkan dari tepi atas (yoffset 100); di sini 115 px lebih rendah
+    xalign 0.0 ypos 0 yanchor 0 zoom 0.8 yoffset 215
     block:
-        linear 1.2 yoffset -6
-        linear 1.2 yoffset 0
+        linear 1.2 yoffset 209
+        linear 1.2 yoffset 215
         repeat
 
 screen tombol_keluar():
