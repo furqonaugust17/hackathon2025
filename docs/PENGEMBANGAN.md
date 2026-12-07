@@ -6,7 +6,7 @@ Butuh Node.js >= 24.7 (`crypto.argon2`), Docker (hanya untuk Postgres uji), Ren'
 cd backend
 npm ci
 bash scripts/test-db.sh start        # Postgres 17 sekali pakai di 127.0.0.1:54329
-npm test                             # 41 uji; LLM dan R2 dipalsukan; tiap uji memakai skema Postgres sendiri
+npm test                             # 50 uji (8 di antaranya uji halaman unggah di Chrome: butuh `npm i -D playwright-core` dan Chrome di `/usr/bin/google-chrome` atau `CHROME_PATH`; tanpa itu dilewati; `UJI_SHOT=<folder>` menyimpan screenshot 375/768/1024/1440 px); LLM dan R2 dipalsukan; tiap uji memakai skema Postgres sendiri
 cp .env.example .env                 # isi DATABASE_URL, LLM_*, R2_* (lihat DEPLOYMENT.md)
 npm run migrate                      # buat tabel
 npm run create-admin -- nama

@@ -195,6 +195,8 @@ export function playerRouter({ db, ask, cfg, storage }) {
     if (size > LIMITS.fileBytes) return fail(res, "FILE_TOO_BIG");
     const blocked = await blocker(id, true);
     if (blocked) return fail(res, blocked);
+    // kill switch diperiksa sebelum unggah, supaya pemain tidak mengunggah PDF yang pasti ditolak saat membuat soal
+    if ((await db.setting("kill_switch", "0")) === "1") return fail(res, "AI_OFF");
     // unggahan lama yang tidak selesai tidak boleh menahan yang baru: 'pending' berarti PUT browser gagal atau
     // ditinggalkan, jadi diganti; 'processing' (sedang dibaca server) tetap menahan sampai kedaluwarsa
     for (const u of await db.all("UPDATE uploads SET status='failed' WHERE token_id=? AND (status='pending' OR (status='processing' AND expires<?)) RETURNING id", id, ts(Date.now())))

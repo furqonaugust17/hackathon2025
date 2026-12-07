@@ -12,7 +12,7 @@ Autentikasi: `Authorization: Bearer <kredensial>`, atau cookie `sid` (web). Perm
 | `POST /api/logout` | | `{ok}` |
 | `POST /api/ticket` | | `{ok, ticket}` berlaku 10 menit, sekali pakai |
 | `GET /api/session` | | lihat di bawah; **memulai timer** |
-| `POST /api/uploads/init` | `{size, consent:"yes", docType?}` (`docType`: `thesis` (bawaan) atau `proposal`; nilai lain ditolak `BAD_DOC_TYPE`; disimpan di sesi, tidak bisa diubah setelah init) | `{ok, uploadId, url, headers, expiresIn}`; browser `PUT` PDF ke `url` dengan `headers` |
+| `POST /api/uploads/init` | `{size, consent:"yes", docType?}` (`docType`: `thesis` (bawaan) atau `proposal`; kill switch aktif: `AI_OFF` sebelum URL terbit; nilai lain ditolak `BAD_DOC_TYPE`; disimpan di sesi, tidak bisa diubah setelah init) | `{ok, uploadId, url, headers, expiresIn}`; browser `PUT` PDF ke `url` dengan `headers` |
 | `POST /api/uploads/complete` | `{uploadId}` | `{ok, status:"extracted"}` setelah teks diambil dan objek R2 dihapus |
 | `POST /api/session/generate` | | `{ok}` setelah soal jadi (bisa 1-3 menit). Aman dipanggil ulang: hanya satu yang jalan |
 | `POST /api/session/abandon` | | membatalkan sidang aktif, kuota tidak kembali |

@@ -349,3 +349,16 @@ test("JSON lengkap dengan kurung berlebih di belakangnya tetap dibaca; JSON rusa
   b.llm.raw = `{"questions":[{"question":"rusak" "referenceAnswer":"x"}]}`;
   assert.equal((await b.upload(await b.login())).code, "LLM_FAIL");
 });
+
+test("kill switch menolak unggahan sebelum URL terbit; tetap menolak pembuatan soal", async (t) => {
+  const s = await setup(t);
+  const cred = await s.login();
+  await s.db.setSetting("kill_switch", "1");
+  assert.equal((await s.post(cred, "/api/uploads/init", { size: 100, consent: "yes" })).code, "AI_OFF");
+  assert.equal((await s.db.get("SELECT COUNT(*) n FROM uploads")).n, 0);
+  await s.db.setSetting("kill_switch", "0");
+  assert.equal((await s.extract(cred)).ok, true);
+  await s.db.setSetting("kill_switch", "1"); // dimatikan di tengah jalan
+  assert.equal((await s.post(cred, "/api/session/generate")).code, "AI_OFF");
+  assert.equal(s.llm.calls.length, 0);
+});
