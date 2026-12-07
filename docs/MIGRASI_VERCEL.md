@@ -64,6 +64,19 @@ Diuji dengan model asli (9router), 11 jawaban pada soal dari laporan proposal, d
 
 Batas: ini satu dokumen, satu model, dan sampel kecil. Skor model tidak deterministik; jawaban yang berada dekat ambang 75 bisa berpindah kategori antar percobaan (parafrase bermakna benar mendapat 78 dan 82, hanya 3 sampai 7 poin di atas ambang). Uji otomatis hanya memeriksa isi rubrik, bukan keputusan model.
 
+## Jenis dokumen: skripsi atau proposal (7 Desember 2026)
+
+Pemain memilih jenis dokumen di halaman unggah (bawaan skripsi); dikirim sebagai `docType` pada `uploads/init`, divalidasi `zod` di server (hanya `thesis` atau `proposal`, selain itu `BAD_DOC_TYPE` sebelum URL unggah terbit), disimpan di sesi, dan tidak dibaca lagi dari client pada `complete` atau `generate`. Prompt soal dan penilaian dipilih dari jenis itu. Batas ukuran, halaman, token, kuota, dan keamanan tidak berubah. Teks "skripsi" di UI diganti "Jenis dokumen"; judul halaman "Simulasi Sidang Skripsi" dan nama game tidak diubah.
+
+Diuji dengan model asli pada laporan proposal (3 kali `proposal`, 1 kali `thesis`):
+
+- `proposal`: 5 soal tentang kesenjangan masalah, rumusan masalah dan tujuan, tinjauan pustaka, alasan memilih MobileNetV2, serta rencana dan jadwal 15 minggu. Tidak ada soal tentang hasil, temuan, atau kesimpulan (2 dari 2 yang selesai).
+- `thesis` pada dokumen proposal yang sama: model bertanya "hasil dan temuan" dan "kesimpulan" yang belum ada. Itulah alasan pilihan jenis dokumen penting; pemain yang salah memilih akan mendapat soal yang tidak cocok.
+- Penilaian proposal: alasan yang benar 88 sampai 90, klaim hasil tanpa alasan 10 sampai 15, tidak nyambung 5. Dua jawaban yang saya rancang untuk lolos (tidak menyebut data augmentation yang ditanyakan; rencana yang terlalu umum) konsisten mendapat 50 sampai 68 (sebagian). Itu wajar, jadi kasus ujinya yang terlalu lemah, bukan rubriknya. Jawaban yang menambahkan klaim hasil di luar dokumen belum terbukti bebas pengurangan skor.
+- Satu dari 3 pembuatan soal gagal karena model menambah `]}` berlebih setelah JSON lengkap. Sekarang nilai JSON pertama dipakai (tetap divalidasi skema), dengan uji.
+- Sekali 9router membalas 503 (koneksi ke hulu gagal); berhasil setelah dicoba ulang.
+- **Migrasi `002_doc_type.sql` belum diterapkan ke Supabase Anda** dan butuh role pemilik. Selama belum, `uploads/init` di database itu akan gagal.
+
 ## Penyimpangan dari rencana (dan alasannya)
 
 1. **Endpoint `POST /api/session/generate`** (sesi pemilik tersirat) menggantikan `/api/sessions/:id/generate`; tidak ada ID sesi dari client, jadi tidak ada peluang akses sesi orang lain.

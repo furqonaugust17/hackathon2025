@@ -74,7 +74,7 @@ Dilakukan sendiri oleh pembuat kode, **bukan** peninjauan independen atau uji pe
 
 ## Migrasi Vercel + Supabase + R2 (S-40 sampai S-55), 7 Desember 2026
 
-Uji berjalan pada **Postgres 17 lokal** dan **R2 palsu**; belum ada yang diuji di Vercel, Supabase, atau R2 asli. Total 35 uji lulus (`npm test`, perlu `bash scripts/test-db.sh start`).
+Uji berjalan pada **Postgres 17 lokal** dan **R2 palsu**; belum ada yang diuji di Vercel, Supabase, atau R2 asli. Total 41 uji lulus (`npm test`, perlu `bash scripts/test-db.sh start`).
 
 | Item | Status | Bukti / catatan |
 |---|---|---|

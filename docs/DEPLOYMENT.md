@@ -9,7 +9,7 @@ Hobby Vercel hanya untuk penggunaan personal non-komersial. Jangan dipakai bila 
 1. Buat proyek. Pilih wilayah dekat pemain; catat soal UU PDP (`PRIVASI.md`).
 2. Aktifkan 2FA akun. Catat password database.
 3. Ambil connection string **Transaction pooler** (port 6543).
-4. Jalankan migrasi sebagai role pemilik (`postgres`) dengan string itu: `DATABASE_URL=... npm run migrate`.
+4. Jalankan migrasi sebagai role pemilik (`postgres`) dengan string itu: `DATABASE_URL=... npm run migrate`. Ulangi setiap ada berkas baru di `backend/migrations/` (role `sidang_app` tidak bisa mengubah skema); terakhir `002_doc_type.sql` (jenis dokumen).
 5. Buat role aplikasi: `psql "$ADMIN_DATABASE_URL" -v pw="'password-acak-panjang'" -f backend/scripts/create-app-role.sql`.
 6. Pakai role `sidang_app` di `DATABASE_URL` Vercel (bentuk `postgres://sidang_app.<project-ref>:...@...:6543/postgres`).
 7. Nonaktifkan Data API bila tidak dipakai; kunci `anon` dan `service_role` tidak boleh ada di repo atau game. **[VERIFIKASI]** pengaturannya di dashboard.

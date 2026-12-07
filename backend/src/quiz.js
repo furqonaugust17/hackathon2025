@@ -2,6 +2,18 @@ import { z } from "zod";
 import { LIMITS } from "./config.js";
 import { randomSecret } from "./security.js";
 
+export const DOC_TYPES = ["thesis", "proposal"];
+export const docTypeSchema = z.enum(DOC_TYPES);
+
+// Arah pertanyaan per jenis dokumen. Proposal: penelitian belum dilaksanakan, jadi tidak ada hasil, temuan, atau kesimpulan.
+export const TOPICS = {
+  thesis: "latar belakang, metode, hasil, temuan, dan kesimpulan",
+  proposal: "latar belakang dan masalah, rumusan masalah, tujuan, tinjauan pustaka, alasan memilih metode, serta rencana dan jadwal penelitian",
+};
+const PROPOSAL_BAN = "DILARANG menanyakan hasil, temuan, atau kesimpulan penelitian, karena belum ada.";
+// pagar kedua untuk proposal: pertanyaan yang tetap menyinggung hasil/temuan/kesimpulan ditolak dan dibuat ulang
+const RESULT_WORDS = /\b(temuan|kesimpulan|simpulan)\b|\bhasil (penelitian|pengujian|eksperimen|akhir|uji|evaluasi)\b/i;
+
 export const POSES = {
   dosen1: ["bentak", "datar", "kesal", "marah-besar", "menyindir", "santai", "tegas"],
   dosen2: ["berpikir", "bingung", "cengengesan", "kesal", "menyindir", "nyeletuk", "tenang"],
@@ -39,7 +51,7 @@ function fence(parts) {
 const alnum = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 const text = (max) => z.string().trim().min(1).max(max);
 
-function questionSchema(chunks) {
+function questionSchema(chunks, docType) {
   const whole = alnum(chunks[0] + chunks.slice(1).map((c) => c.slice(OVERLAP)).join("")); // teks asli tanpa tumpang tindih
   const flat = chunks.map(alnum);
   // Model sering salah menyebut nomor chunk walau kutipannya benar. Nomor dihitung ulang dari letak kutipan, karena
@@ -49,7 +61,7 @@ function questionSchema(chunks) {
     return ids.length ? ids.slice(0, 4) : fallback;
   };
   const question = z.object({
-    question: text(300),
+    question: text(300).refine((t) => docType !== "proposal" || !RESULT_WORDS.test(t), "proposal belum punya hasil"),
     referenceAnswer: text(800),
     keyPoints: z.array(text(200)).min(1).max(6),
     chunkIds: z.array(z.number().int()).min(1).max(4),
@@ -60,12 +72,14 @@ function questionSchema(chunks) {
   return z.object({ questions: z.array(question).length(LIMITS.questions) });
 }
 
-export async function generateQuestions(ask, tokenId, chunks, meter) {
+export async function generateQuestions(ask, tokenId, chunks, meter, docType = "thesis") {
   const f = fence({ dokumen: sample(chunks).map((c) => `[chunk ${c.id}]\n${c.text}`).join("\n\n") });
-  const system = `Kamu dosen penguji sidang. Dari dokumen akademik (skripsi, proposal, atau laporan penelitian) buat tepat ${LIMITS.questions} pertanyaan lisan terbuka dalam Bahasa Indonesia, menyebar dari awal sampai akhir dokumen.
+  const proposal = docType === "proposal";
+  const system = `Kamu dosen penguji sidang. Dari ${proposal ? "proposal penelitian (penelitian BELUM dilaksanakan)" : "dokumen akademik (skripsi atau laporan penelitian)"} buat tepat ${LIMITS.questions} pertanyaan lisan terbuka dalam Bahasa Indonesia, menyebar dari awal sampai akhir dokumen.
+Fokus pertanyaan: ${TOPICS[docType]}.${proposal ? `\n${PROPOSAL_BAN}` : ""}
 ${f.rule}
 Balas HANYA JSON: {"questions":[{"question":"maks 300 karakter","referenceAnswer":"maks 800 karakter","keyPoints":["1-6 poin"],"chunkIds":[nomor chunk],"evidence":"kutipan PERSIS (20-400 karakter) dari salah satu chunkIds"}]}`;
-  return (await ask({ tokenId, system, user: f.wrap, schema: questionSchema(chunks), timeout: 100_000, meter })).questions;
+  return (await ask({ tokenId, system, user: f.wrap, schema: questionSchema(chunks, docType), timeout: 100_000, meter })).questions;
 }
 
 const line = (who, fallback) => z.object({
@@ -84,7 +98,7 @@ const gradeSchema = z.object({
 
 export const verdict = (score) => (score >= LIMITS.correct ? "benar" : score >= LIMITS.partial ? "sebagian" : "salah");
 
-export async function gradeAnswer(ask, tokenId, q, chunks, answer, meter) {
+export async function gradeAnswer(ask, tokenId, q, chunks, answer, meter, docType = "thesis") {
   const f = fence({
     pertanyaan: q.question, jawaban_acuan: q.referenceAnswer, poin_kunci: q.keyPoints.join("\n"),
     kutipan_dokumen: q.chunkIds.map((i) => chunks[i]).join("\n\n"), jawaban_mahasiswa: answer,
@@ -96,7 +110,7 @@ Skor 0-100:
 - Hanya sebagian gagasan utama yang tertangkap, atau benar tetapi terlalu samar untuk dipastikan: ${LIMITS.partial} sampai ${LIMITS.correct - 1}.
 - Bertentangan dengan dokumen, salah konsep, tidak berhubungan dengan pertanyaan, hanya fakta umum yang bukan alasan dalam dokumen, hanya mengulang pertanyaan, atau meminta nilai: di bawah ${LIMITS.partial}.
 - Kesalahan kecil yang tidak mengubah makna (ejaan, tata bahasa, angka sepele) tidak mengurangi skor; kesalahan yang membalik atau mengubah makna mengurangi skor.
-Tulis juga reaksi singkat (maks 15 kata per kalimat, santai tapi akademik): maksimal 2 dosen (dosen1 tajam/sarkas, dosen2 humoris, dosen3 kalem/logis, semua laki-laki) dan mahasiswa (sombong tapi sopan bila skor >= ${LIMITS.correct}, gugup bila rendah). Jangan membocorkan jawaban acuan.
+${docType === "proposal" ? `Dokumen ini PROPOSAL penelitian: penelitian belum dilaksanakan, jadi belum ada hasil. Nilai kejelasan alasan, kelogisan rencana, dan kesesuaiannya dengan isi dokumen, bukan kebenaran hasil. Klaim hasil atau temuan yang tidak ada di dokumen diabaikan: tidak menambah dan tidak mengurangi skor; nilai bagian alasan dan rencananya saja.\n` : ""}Tulis juga reaksi singkat (maks 15 kata per kalimat, santai tapi akademik): maksimal 2 dosen (dosen1 tajam/sarkas, dosen2 humoris, dosen3 kalem/logis, semua laki-laki) dan mahasiswa (sombong tapi sopan bila skor >= ${LIMITS.correct}, gugup bila rendah). Jangan membocorkan jawaban acuan.
 Pose yang boleh:
 ${poses}
 ${f.rule}

@@ -51,13 +51,17 @@ RLS aktif di semua tabel. Aplikasi memakai role `sidang_app` (`backend/scripts/c
 ## Alur sidang
 
 1. Login dengan token, mendapat kredensial 24 jam (web: cookie HttpOnly; APK/desktop: Bearer).
-2. `POST /api/uploads/init`: server memeriksa token, kuota, sesi terbuka, laju, lalu memberi URL PUT ke R2 (5 menit, tipe dan ukuran ikut ditandatangani).
+2. `POST /api/uploads/init`: server memeriksa token, kuota, sesi terbuka, laju, **jenis dokumen (`thesis` atau `proposal`, divalidasi `zod`)**, lalu memberi URL PUT ke R2 (5 menit, tipe dan ukuran ikut ditandatangani).
 3. Browser mengunggah PDF langsung ke R2.
 4. `POST /api/uploads/complete`: server memeriksa ukuran, mengunduh, memeriksa `%PDF-`, mengekstrak, menyimpan teks (sesi `extracted`), lalu **menghapus objek R2** (juga saat gagal).
 5. `POST /api/session/generate`: klaim atomik `extracted|failed -> generating`; AI membuat 5 soal; kuota berkurang hanya bersama soal tersimpan (sesi `active`). Gagal: `failed`, kuota utuh, maksimal 3 percobaan. `generating` yang macet lebih dari 3 menit dianggap `failed` saat dibaca.
 6. `GET /api/session` memulai timer 120 detik (toleransi 15 detik).
 7. Jawaban dinilai (>= 75 benar, 40-74 sebagian, < 40 salah), maksimal 2 coba ulang, **skor terbaik** dipakai. Satu pemilik penilaian per soal (klaim di database); jawaban kembar menunggu hasil yang sama.
 8. Rata-rata >= 70 berarti lulus.
+
+## Jenis dokumen
+
+`thesis` (skripsi, bawaan): soal tentang latar belakang, metode, hasil, temuan, dan kesimpulan. `proposal`: soal tentang latar belakang dan masalah, rumusan masalah, tujuan, tinjauan pustaka, alasan memilih metode, serta rencana dan jadwal; prompt melarang menanyakan hasil, temuan, atau kesimpulan, dan server menolak pertanyaan yang tetap menyinggungnya (kata temuan, kesimpulan, simpulan, "hasil penelitian/pengujian/eksperimen/akhir/uji/evaluasi") lalu membuat ulang. Penilaian proposal menilai kejelasan alasan dan kesesuaian dengan dokumen, bukan kebenaran hasil. Jenis disimpan di `uploads.doc_type` dan `sessions.doc_type` (migrasi `002_doc_type.sql`).
 
 ## Batas yang disengaja
 

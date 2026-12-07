@@ -1,11 +1,12 @@
 import express from "express";
+import { z } from "zod";
 import { HOUR, DAY, MINUTE, LIMITS } from "./config.js";
 import { ts } from "./db.js";
 import { limiter } from "./limit.js";
 import { purge, purgeIfDue } from "./maintenance.js";
 import { cookies, randomSecret, sha256 } from "./security.js";
 import { extractText, hasPdfMagic } from "./pdf.js";
-import { chunk, generateQuestions, gradeAnswer } from "./quiz.js";
+import { chunk, docTypeSchema, generateQuestions, gradeAnswer } from "./quiz.js";
 
 const MESSAGES = {
   TOKEN_INVALID: "Token tidak dikenal.", TOKEN_REVOKED: "Token sudah dicabut.", TOKEN_EXPIRED: "Token sudah kedaluwarsa.",
@@ -19,7 +20,7 @@ const MESSAGES = {
   AI_OFF: "Layanan AI sedang dimatikan admin.", DAILY_LIMIT: "Batas pemakaian AI harian tercapai. Coba lagi besok.",
   NOT_FOUND: "Pertanyaan tidak ditemukan.", BAD_ANSWER: "Jawaban harus 1-400 karakter.", TIME_UP: "Waktu habis.",
   BAD_REQUEST: "Permintaan tidak valid.", SERVER: "Terjadi kesalahan di server.",
-  UPLOAD_INVALID: "Unggahan tidak ditemukan atau sudah kedaluwarsa. Mulai lagi.", NO_DOCUMENT: "Belum ada dokumen. Unggah PDF dulu.",
+  BAD_DOC_TYPE: "Jenis dokumen harus skripsi atau proposal.", UPLOAD_INVALID: "Unggahan tidak ditemukan atau sudah kedaluwarsa. Mulai lagi.", NO_DOCUMENT: "Belum ada dokumen. Unggah PDF dulu.",
   DB_DOWN: "Layanan sedang tidak bisa dihubungi. Kuota Anda tidak berkurang. Coba lagi beberapa menit lagi.",
 };
 
@@ -186,6 +187,9 @@ export function playerRouter({ db, ask, cfg, storage }) {
     const id = req.token.id;
     if (!(await uploads.hit(id))) return fail(res, "RATE_LIMIT");
     if (req.body?.consent !== "yes") return fail(res, "CONSENT");
+    // jenis dokumen divalidasi server; tidak ada nilai lain yang diterima (kosong berarti skripsi)
+    const kind = z.object({ docType: docTypeSchema.default("thesis") }).safeParse({ docType: req.body?.docType });
+    if (!kind.success) return fail(res, "BAD_DOC_TYPE");
     const size = req.body?.size;
     if (!Number.isInteger(size) || size <= 0) return fail(res, "BAD_REQUEST");
     if (size > LIMITS.fileBytes) return fail(res, "FILE_TOO_BIG");
@@ -196,7 +200,7 @@ export function playerRouter({ db, ask, cfg, storage }) {
       await storage.del(u.id).catch(() => {});
     const key = randomSecret(16); // S-42: kunci acak, nama file asli tidak dipakai (S-17)
     try {
-      await db.run("INSERT INTO uploads(id,token_id,status,size,expires) VALUES(?,?,'pending',?,?)", key, id, size, ts(Date.now() + LIMITS.uploadUrlMs));
+      await db.run("INSERT INTO uploads(id,token_id,status,size,expires,doc_type) VALUES(?,?,'pending',?,?,?)", key, id, size, ts(Date.now() + LIMITS.uploadUrlMs), kind.data.docType);
     } catch (e) {
       if (e.code === "23505") return fail(res, "BUSY"); // satu unggahan aktif per token
       throw e;
@@ -207,7 +211,7 @@ export function playerRouter({ db, ask, cfg, storage }) {
   // M3, langkah 3: periksa ukuran, unduh, periksa isi, ekstrak, simpan teks, lalu SELALU hapus objek di R2 (S-44, S-17)
   router.post("/uploads/complete", async (req, res) => {
     const id = req.token.id;
-    const up = await db.get("UPDATE uploads SET status='processing' WHERE id=? AND token_id=? AND status='pending' AND expires>? RETURNING id, size", String(req.body?.uploadId ?? ""), id, ts(Date.now()));
+    const up = await db.get("UPDATE uploads SET status='processing' WHERE id=? AND token_id=? AND status='pending' AND expires>? RETURNING id, size, doc_type", String(req.body?.uploadId ?? ""), id, ts(Date.now()));
     if (!up) return fail(res, "UPLOAD_INVALID");
     let code;
     try {
@@ -240,7 +244,7 @@ export function playerRouter({ db, ask, cfg, storage }) {
     const sid = randomSecret(16);
     try {
       await db.tx(async (t) => {
-        await t.run("INSERT INTO sessions(id,token_id,status) VALUES(?,?,'extracted')", sid, tokenId);
+        await t.run("INSERT INTO sessions(id,token_id,status,doc_type) VALUES(?,?,'extracted',?)", sid, tokenId, up.doc_type);
         await t.run("INSERT INTO documents(session_id,chunks) VALUES(?,?)", sid, JSON.stringify(chunk(parsed.text)));
       });
     } catch (e) {
@@ -261,7 +265,7 @@ export function playerRouter({ db, ask, cfg, storage }) {
         `UPDATE sessions SET status='generating', gen_started=?, gen_attempts=gen_attempts+1
          WHERE id=(SELECT id FROM sessions WHERE token_id=? AND status IN ('extracted','failed') ORDER BY seq DESC LIMIT 1)
            AND status IN ('extracted','failed') AND gen_attempts<? AND EXISTS(SELECT 1 FROM documents d WHERE d.session_id=sessions.id)
-         RETURNING id`, ts(Date.now()), tokenId, LIMITS.genTries);
+         RETURNING id, doc_type`, ts(Date.now()), tokenId, LIMITS.genTries);
     } catch (e) {
       if (e.code === "23505") return fail(res, "SESSION_OPEN");
       throw e;
@@ -274,7 +278,7 @@ export function playerRouter({ db, ask, cfg, storage }) {
     try {
       const meter = {};
       const chunks = JSON.parse((await db.get("SELECT chunks FROM documents WHERE session_id=?", sid)).chunks);
-      const questions = await generateQuestions(ask, tokenId, chunks, meter);
+      const questions = await generateQuestions(ask, tokenId, chunks, meter, claimed.doc_type);
       await db.tx(async (t) => { // S-09: quota is spent only together with stored questions
         if (!(await t.run("UPDATE tokens SET used=used+1 WHERE id=? AND used<quota AND revoked=false", tokenId)).changes) throw Object.assign(new Error(), { code: "QUOTA" });
         if (!(await t.run("UPDATE sessions SET status='active' WHERE id=? AND status='generating'", sid)).changes) throw Object.assign(new Error(), { code: "BAD_REQUEST" });
@@ -291,7 +295,7 @@ export function playerRouter({ db, ask, cfg, storage }) {
   });
 
   const ownQuestion = (tokenId, qid) => db.get(
-    "SELECT q.*, s.status FROM questions q JOIN sessions s ON s.id=q.session_id WHERE q.id=? AND s.token_id=?", String(qid ?? ""), tokenId);
+    "SELECT q.*, s.status, s.doc_type FROM questions q JOIN sessions s ON s.id=q.session_id WHERE q.id=? AND s.token_id=?", String(qid ?? ""), tokenId);
   const isCurrent = async (q) => q.status === "active" && !q.done && (await questionsOf(db, q.session_id)).find((x) => !x.done).id === q.id;
 
   async function reply(tokenId, qid, result) {
@@ -304,7 +308,7 @@ export function playerRouter({ db, ask, cfg, storage }) {
     let result;
     const meter = {};
     try {
-      result = await gradeAnswer(ask, tokenId, JSON.parse(q.data), chunks, answer, meter);
+      result = await gradeAnswer(ask, tokenId, JSON.parse(q.data), chunks, answer, meter, q.doc_type);
     } catch (e) {
       // an AI failure costs neither an attempt nor time
       await db.run("UPDATE questions SET shown_at=now(), grading_at=NULL, grading_hash=NULL WHERE id=? AND done=false", q.id);
