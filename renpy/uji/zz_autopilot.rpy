@@ -111,6 +111,18 @@ init 999 python:
             catat("LAYAR tunggu_upload")
             foto("tunggu")
             renpy.end_interaction("cek")
+        # sekali di awal: foto menu utama dan pengaturan, lalu kembali ke menu utama
+        if renpy.get_screen("preferences") and not st.get("main"):
+            if time.time() - st["menu_foto"] < 2:  # tunggu transisi selesai
+                return
+            foto("pengaturan")
+            renpy.run(ShowMenu("main_menu"))
+            return
+        if renpy.get_screen("main_menu") and not st.get("menu_foto"):
+            st["menu_foto"] = time.time()
+            foto("menu-utama")
+            renpy.run(ShowMenu("preferences"))
+            return
         if renpy.get_screen("main_menu"):
             if st.get("main"):
                 selesai("SELESAI kembali ke menu utama")
