@@ -308,16 +308,72 @@ screen tunggu_upload():
 ## Kotak jawab di atas layar supaya tidak tertutup keyboard HP.
 ## Desktop: Louisa berdiri di bawah kotak. HP: potret wajah Louisa di dalam kotak.
 ## Louisa bingung saat kotak kosong, lalu mendapat ide begitu jawaban diketik.
+## Mobile: kolom tidak aktif sampai diketuk. Ren'Py membuka ulang keyboard selama ada kolom aktif
+## (core.update_text_rect), jadi keyboard hanya bisa ditutup dengan menonaktifkan kolomnya:
+## ketuk di luar kolom atau tekan Enter. Desktop: kolom langsung aktif seperti biasa.
+init python:
+    # Pemain menutup keyboard (tombol Kembali / sembunyikan keyboard): Ren'Py 8.4.1 membukanya lagi selama
+    # kolom aktif. Di sini kolomnya dinonaktifkan sebagai gantinya. Hanya bila keyboard sudah pernah
+    # terlihat terbuka, supaya jeda saat keyboard baru muncul tidak dianggap ditutup.
+    # shortcut: menambal Interface.update_text_rect milik Ren'Py 8.4.1; periksa lagi saat SDK diperbarui.
+    if renpy.android or renpy.ios:
+        import pygame_sdl2 as _pg
+        import renpy.display.core as _inti
+        _update_text_rect_asli = _inti.Interface.update_text_rect
+
+        def _update_text_rect(self):
+            if self.text_rect is None or not _pg.key.has_screen_keyboard_support():
+                self._keyboard_terlihat = False
+            elif _pg.key.is_screen_keyboard_shown():
+                self._keyboard_terlihat = True
+            elif getattr(self, "_keyboard_terlihat", False):
+                self._keyboard_terlihat = False
+                nilai, aktif = renpy.get_editable_input_value()
+                if nilai is not None and aktif:
+                    renpy.set_editable_input_value(nilai, False)
+                    renpy.restart_interaction()
+                    return
+            return _update_text_rect_asli(self)
+
+        _inti.Interface.update_text_rect = _update_text_rect
+
+    def buka_keyboard(nilai):
+        """Ketuk kolom: aktifkan, atau buka lagi keyboardnya bila kolom sudah aktif. Tombol sembunyikan di
+        keyboard (mis. Gboard) menutup keyboard tanpa memberi tahu SDL, jadi Enable saja tidak cukup."""
+        aktif, nyala = renpy.get_editable_input_value()
+        if aktif == nilai and nyala:
+            import pygame_sdl2
+            pygame_sdl2.key.start_text_input()
+        else:
+            renpy.run(nilai.Enable())
+
+    def petunjuk_keyboard(nilai, untuk):
+        aktif, nyala = renpy.get_editable_input_value()
+        if aktif == nilai and nyala:
+            return "Ketuk di luar kolom untuk menutup keyboard."
+        return "Ketuk kolom untuk %s." % untuk
+
+screen tutup_keyboard(nilai):
+    # tombol Kembali saat keyboard sudah tertutup: jangan rollback di tengah layar token atau jawaban
+    key "K_AC_BACK" action nilai.Disable()
+    button:
+        xfill True
+        yfill True
+        action nilai.Disable()
+
 screen jawab(q, total):
     modal True
     default isi = ""
+    default nilai = ScreenVariableInputValue("isi", default=not renpy.variant("mobile"))
     default sisa = q["secondsLeft"]
     timer 1.0 repeat True action If(sisa > 1, SetScreenVariable("sisa", sisa - 1), Return(("timeout", isi)))
     $ hp = renpy.variant("mobile")
     $ pose = "louisa-dapat-ide" if isi.strip() else "louisa-bingung"
     $ genting = sisa <= 20
     $ warna_waktu = "#ff6b6b" if genting else gui.accent_color
-    if not hp:
+    if hp:
+        use tutup_keyboard(nilai)
+    else:
         add pose at louisa_di(115)
     frame:
         # HP: lebih lebar, tetapi berhenti sebelum tombol Keluar di pojok kanan atas
@@ -342,10 +398,14 @@ screen jawab(q, total):
                     left_bar Solid(warna_waktu)
                     right_bar Solid("#ffffff26")
                 text esc(q["text"]) size (36 if hp else 30)
-                frame:
+                button:
+                    style "frame"
                     xfill True
                     yminimum (110 if hp else 130)
-                    input value ScreenVariableInputValue("isi") length 400 size (36 if hp else 32)
+                    action Function(buka_keyboard, nilai)
+                    input value nilai length 400 size (36 if hp else 32) action nilai.Disable()
+                if hp:
+                    text petunjuk_keyboard(nilai, "menjawab") size 26 color "#aaaaaa"
                 hbox:
                     spacing 30
                     textbutton "Kirim" style "tombol_utama" sensitive bool(isi.strip()) action Return(("kirim", isi))
@@ -382,7 +442,10 @@ init python:
 screen masuk_token(awal="", pesan=""):
     modal True
     default isi = awal
+    default nilai = ScreenVariableInputValue("isi", default=not renpy.variant("mobile"))
     $ hp = renpy.variant("mobile")
+    if hp:
+        use tutup_keyboard(nilai)
     frame:
         xalign 0.5
         yalign (0.08 if hp else 0.3)
@@ -392,9 +455,14 @@ screen masuk_token(awal="", pesan=""):
             spacing 18
             text "Masukkan token kamu" size (44 if hp else 36) bold True
             text "Token ada di pesan dari panitia. Huruf besar dan kecil dibedakan." size (30 if hp else 24) color "#cccccc"
-            frame:
+            button:
+                style "frame"
                 xfill True
-                input value ScreenVariableInputValue("isi") length 64 allow KARAKTER_TOKEN size (40 if hp else 32)
+                action Function(buka_keyboard, nilai)
+                # Enter atau tombol kirim di keyboard: langsung masuk bila token sudah diisi
+                input value nilai length 64 allow KARAKTER_TOKEN size (40 if hp else 32) action (Return(("masuk", isi)) if isi.strip() else nilai.Disable())
+            if hp:
+                text petunjuk_keyboard(nilai, "mengetik token") size 26 color "#aaaaaa"
             if pesan:
                 text pesan size (28 if hp else 24) color "#ffd60a"
             hbox:

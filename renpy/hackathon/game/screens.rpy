@@ -324,10 +324,9 @@ screen navigation():
             ## Help isn't necessary or relevant to mobile devices.
             textbutton _("Bantuan") action ShowMenu("help")
 
-        if renpy.variant("pc"):
+        if renpy.variant("pc") or renpy.android:
 
-            ## The quit button is banned on iOS and unnecessary on Android and
-            ## Web.
+            ## Tidak ada tombol keluar di iOS (dilarang Apple) dan web (tab cukup ditutup).
             textbutton _("Keluar") action Quit(confirm=not main_menu)
 
 
@@ -356,6 +355,10 @@ screen main_menu():
     add gui.main_menu_background
     add "gradasi-kiri"
 
+    ## Tombol Kembali Android di menu utama: tawarkan keluar (bawaannya rollback, yang di sini tidak berbuat apa-apa).
+    if renpy.android:
+        key "K_AC_BACK" action Quit(confirm=True)
+
     $ status_versi = info_versi().get("status")
 
     ## Versi terlalu lama: hanya tombol perbarui, tanpa tombol main.
@@ -379,7 +382,7 @@ screen main_menu():
                 textbutton _("Versi baru tersedia") style "menu_tombol_baru" action Show("versi_baru")
 
             ## Android dan iOS tidak memakai tombol keluar.
-            if renpy.variant("pc"):
+            if renpy.variant("pc") or renpy.android:
                 textbutton _("Keluar") style "menu_tombol" action Quit(confirm=False)
 
 
@@ -1745,3 +1748,13 @@ style slider:
 style navigation_button_text:
     variant "mobile"
     size 54
+
+## HP dan tablet: bar dialog menempel ke dasar layar, dan menu pilihan (misalnya "Coba jawab lagi" / "Lanjut")
+## berakhir tepat di atasnya, supaya tidak tertutup bar dialog yang tetap tampil saat menu muncul.
+style window:
+    variant "mobile"
+    yalign 1.0
+
+style choice_vbox:
+    variant "mobile"
+    ypos config.screen_height - gui.textbox_height - 24
