@@ -107,4 +107,9 @@ button,.btn{font:inherit;cursor:pointer}
 .foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:15px;color:#4a3a5e}
 
 @media (max-width:600px){.page{padding:0 16px 40px}.card{padding:24px 20px}.drop{padding:32px 16px}}
-@media (prefers-reduced-motion:reduce){.btn.blue,.btn.yellow,.btn.dark,#bar{transition:none}.btn.blue:hover,.btn.yellow:hover,.btn.dark:hover{transform:none}}
+.busy::before{content:"";flex:none;width:1em;height:1em;margin-right:.5em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:putar .8s linear infinite}
+.busy::after{content:"…"}
+.link.busy{display:inline-flex;align-items:center;cursor:wait}
+.loading{display:flex;align-items:center;justify-content:center;min-height:120px;margin:0;color:#3a0d6b;font-weight:600}
+@keyframes putar{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.busy::before{animation:none}.btn.blue,.btn.yellow,.btn.dark,#bar{transition:none}.btn.blue:hover,.btn.yellow:hover,.btn.dark:hover{transform:none}}

@@ -138,6 +138,46 @@ test("dibuka langsung di browser: diarahkan ke aplikasi, tanpa tautan ke game we
   assert.deepEqual(errors, []);
 });
 
+test("loading terlihat saat halaman dibuka, masuk dengan token, dan keluar; tombol tidak bisa diklik ganda", { skip }, async (t) => {
+  const s = await setup(t);
+  const page = await (await browser.newContext()).newPage();
+  t.after(() => page.context().close());
+  // tahan permintaan pertama ke path itu sampai uji melepasnya; permintaan berikutnya langsung diteruskan
+  const held = {};
+  const hold = (path) => page.route(`**/api/${path}`, async (route) => {
+    if (!held[path]) await new Promise((r) => (held[path] = r));
+    await route.continue();
+  });
+  await hold("session");
+  await page.goto(s.base);
+  await page.locator("#loading", { hasText: "Memuat" }).waitFor();
+  held.session();
+  await page.locator("#token").waitFor();
+  assert.equal(await page.locator("#loading").isVisible(), false);
+
+  await hold("login");
+  await page.locator("#token").fill((await s.addToken()).token);
+  const masuk = page.locator("#login button");
+  await masuk.click();
+  await page.locator("#login button[aria-busy=true]", { hasText: "Memeriksa token" }).waitFor();
+  assert.equal(await masuk.isDisabled(), true);
+  let logins = 0;
+  page.on("request", (r) => { if (r.url().endsWith("/api/login")) logins++; });
+  await page.locator("#token").press("Enter"); // kirim ulang saat menunggu: diabaikan
+  held.login();
+  await page.locator("#idle").waitFor();
+  assert.equal(logins, 0);
+  assert.equal(await masuk.textContent(), "Masuk");
+
+  await hold("logout");
+  await page.locator("#logout").click();
+  await page.locator("#logout[aria-busy=true]").waitFor();
+  assert.equal(await page.locator("#logout").isDisabled(), true);
+  held.logout();
+  await page.locator("#token").waitFor();
+  assert.equal(await page.locator("#logout").getAttribute("aria-busy"), null);
+});
+
 test("nama file berisi HTML ditampilkan sebagai teks biasa", { skip }, async (t) => {
   const { page, errors } = await open(t);
   const name = `<img src=x onerror="window.__xss=1"><b>tebal</b>.pdf`;

@@ -70,8 +70,25 @@ const post = (path, body) => api(path, { method: "POST", headers: { "content-typ
 
 const fmt = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB");
 
+// Tombol yang sedang memproses: tidak bisa diklik ulang, teks menjelaskan yang terjadi, dan ada putaran kecil.
+async function busy(button, label, work) {
+  if (button.disabled) return;
+  const text = button.textContent;
+  button.disabled = true;
+  button.classList.add("busy");
+  button.setAttribute("aria-busy", "true");
+  button.textContent = label;
+  try { return await work(); } finally {
+    button.disabled = false;
+    button.classList.remove("busy");
+    button.removeAttribute("aria-busy");
+    button.textContent = text;
+  }
+}
+
 function show(phase) {
   const login = phase === "login";
+  $("loading").hidden = true;
   $("login").hidden = !login;
   $("app").hidden = login;
   for (const p of PANELS) $(p).hidden = p !== phase;
@@ -257,22 +274,25 @@ $("start").addEventListener("click", () => {
   upload();
 });
 $("consent").addEventListener("change", () => { if ($("consent").checked) $("consentMsg").textContent = ""; });
-for (const b of document.querySelectorAll("[data-reset]")) b.addEventListener("click", reset);
+for (const b of document.querySelectorAll("[data-reset]")) b.addEventListener("click", () => busy(b, "Menyiapkan", reset));
 $("retry").addEventListener("click", () => ($("retry").dataset.mode === "generate" ? generate() : upload()));
-$("abandon").addEventListener("click", async () => {
+$("abandon").addEventListener("click", () => {
   if (!confirm("Sidang yang sudah disiapkan akan dibatalkan dan kuotanya tidak kembali. Lanjutkan?")) return;
-  await post("/session/abandon");
-  reset();
+  busy($("abandon"), "Membatalkan", async () => { await post("/session/abandon"); await reset(); });
 });
-$("logout").addEventListener("click", async () => { stopWork(); st.run++; st.file = null; await post("/logout"); refresh(); });
-$("login").addEventListener("submit", async (e) => {
+$("logout").addEventListener("click", () => busy($("logout"), "Keluar", async () => {
+  stopWork(); st.run++; st.file = null;
+  await post("/logout");
+  await refresh();
+}));
+$("login").addEventListener("submit", (e) => {
   e.preventDefault();
-  const button = e.target.querySelector("button");
-  button.disabled = true;
-  const r = await post("/login", { token: $("token").value, web: true });
-  button.disabled = false;
-  $("loginMsg").textContent = r.ok ? "" : LOGIN_ERRORS[r.code] || ERRORS.OTHER;
-  if (r.ok) { $("token").value = ""; refresh(); }
+  busy(e.target.querySelector("button"), "Memeriksa token", async () => {
+    $("loginMsg").textContent = "";
+    const r = await post("/login", { token: $("token").value, web: true });
+    $("loginMsg").textContent = r.ok ? "" : LOGIN_ERRORS[r.code] || ERRORS.OTHER;
+    if (r.ok) { $("token").value = ""; await refresh(); }
+  });
 });
 
 // S-13: tiket sekali pakai dari game APK/desktop, di fragment supaya tidak sampai ke log server; langsung dihapus dari URL

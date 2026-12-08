@@ -105,14 +105,16 @@ async function bucket() {
   const { S3Client, PutObjectCommand, HeadObjectCommand } = await import("@aws-sdk/client-s3");
   const client = new S3Client({
     region: "auto",
+    maxAttempts: 6, // koneksi rumah bisa putus sesaat di tengah unggahan ratusan MB
     endpoint: `https://${process.env.UPDATE_R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
     credentials: { accessKeyId: process.env.UPDATE_R2_ACCESS_KEY_ID, secretAccessKey: process.env.UPDATE_R2_SECRET_ACCESS_KEY },
   });
   const Bucket = process.env.UPDATE_R2_BUCKET;
   const ada = async (Key) => client.send(new HeadObjectCommand({ Bucket, Key })).then(() => true, () => false);
   async function taruh(Key, sumber, ContentType = "application/octet-stream") {
-    const Body = typeof sumber === "string" && existsSync(sumber) ? createReadStream(sumber) : sumber;
-    const ContentLength = typeof sumber === "string" && existsSync(sumber) ? statSync(sumber).size : Buffer.byteLength(sumber);
+    // Buffer, bukan stream: SDK hanya bisa mengulang (retry) unggahan yang isinya bisa dibaca ulang
+    const Body = typeof sumber === "string" && existsSync(sumber) ? readFileSync(sumber) : sumber;
+    const ContentLength = Buffer.byteLength(Body);
     await client.send(new PutObjectCommand({ Bucket, Key, Body, ContentLength, ContentType, CacheControl: cacheControl(Key) }));
     console.log("  unggah", Key);
   }

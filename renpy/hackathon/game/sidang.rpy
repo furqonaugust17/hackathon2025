@@ -92,7 +92,7 @@ init python:
                 if renpy.emscripten:
                     renpy.say(None, "Masukkan token di halaman utama.")
                     ke_halaman_web()
-                token = renpy.input("Masukkan token Anda:", mask="*", length=64).strip()
+                token = minta_token()
                 r = api("/login", {"token": token})
                 if r["ok"]:
                     renpy.session["credential"] = r["credential"]
@@ -351,6 +351,57 @@ screen jawab(q, total):
                     textbutton "Kirim" style "tombol_utama" sensitive bool(isi.strip()) action Return(("kirim", isi))
                     textbutton "Lewati" style "tombol_biasa" action Return(("lewati", ""))
                     text "%d/400" % len(isi) size (30 if hp else 26) color "#aaaaaa" yalign 0.5
+
+## Token admin: 32 karakter base64url (A-Z a-z 0-9 - _), huruf besar dan kecil dibedakan.
+define KARAKTER_TOKEN = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+init python:
+    import re
+
+    def ambil_clipboard():
+        """Isi clipboard perangkat (SDL, juga di Android), hanya karakter token."""
+        try:
+            import pygame_sdl2.scrap as scrap
+            t = scrap.get(scrap.SCRAP_TEXT) or b""
+            if isinstance(t, bytes):
+                t = t.decode("utf-8", "ignore")
+        except Exception:
+            t = ""
+        return re.sub(r"[^A-Za-z0-9_-]", "", t)[:64]
+
+    def minta_token():
+        # Ren'Py hanya menempel lewat Ctrl+V, yang tidak ada di keyboard HP: tombol Tempel menggantikannya
+        isi, pesan = "", ""
+        while True:
+            aksi, isi = renpy.call_screen("masuk_token", awal=isi, pesan=pesan)
+            if aksi != "tempel":
+                return isi.strip()
+            tempel = ambil_clipboard()
+            isi, pesan = (tempel, "") if tempel else (isi, "Clipboard kosong. Salin token dulu, lalu tekan Tempel token.")
+
+screen masuk_token(awal="", pesan=""):
+    modal True
+    default isi = awal
+    $ hp = renpy.variant("mobile")
+    frame:
+        xalign 0.5
+        yalign (0.08 if hp else 0.3)
+        xsize (1500 if hp else 1100)
+        padding (40, 30)
+        vbox:
+            spacing 18
+            text "Masukkan token kamu" size (44 if hp else 36) bold True
+            text "Token ada di pesan dari panitia. Huruf besar dan kecil dibedakan." size (30 if hp else 24) color "#cccccc"
+            frame:
+                xfill True
+                input value ScreenVariableInputValue("isi") length 64 allow KARAKTER_TOKEN size (40 if hp else 32)
+            if pesan:
+                text pesan size (28 if hp else 24) color "#ffd60a"
+            hbox:
+                spacing 30
+                textbutton "Masuk" style "tombol_utama" sensitive bool(isi.strip()) action Return(("masuk", isi))
+                textbutton "Tempel token" style "tombol_biasa" action Return(("tempel", isi))
+                text "%d karakter" % len(isi) size (30 if hp else 24) color "#aaaaaa" yalign 0.5
 
 screen tombol_keluar():
     zorder 100
