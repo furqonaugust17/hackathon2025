@@ -86,6 +86,13 @@ Diuji dengan model asli pada laporan proposal (3 kali `proposal`, 1 kali `thesis
 5. **Berkas lama tidak dihapus**: `backend/legacy-sqlite/` (db, maintenance, backup, create-admin versi SQLite), `Dockerfile`, `entrypoint.sh`, `docker-compose.yml`, `DEPLOYMENT_DOCKER_LAMA.md`. `backend/scripts/backup.js` dipindah ke `legacy-sqlite/backup.js`. Dependensi `multer` dilepas (tidak dipakai lagi). Hapus semuanya setelah Anda setuju.
 6. **`ssl: "require"`** (rencana), bukan verifikasi sertifikat penuh.
 
+## Temuan setelah deploy
+
+- **Unggahan selalu `BAD_PDF` di produksi**: bundler Vercel tidak menyertakan `pdfjs-dist/legacy/build/pdf.worker.mjs`
+  (dimuat dinamis) dan `@napi-rs/canvas` (modul native), jadi parser di `src/pdf-worker.js` selalu gagal. Direproduksi
+  dengan `@vercel/nft` (hanya berkas hasil pelacakan: gagal; ditambah keduanya: berhasil). Perbaikan: `includeFiles`
+  di `vercel.json`. Setiap memperbarui `pdf-parse`/`pdfjs-dist`, periksa lagi daftar berkas ini.
+
 ## Belum diverifikasi (jangan dianggap benar)
 
 - Batas durasi fungsi pada akun Vercel (dokumentasi saling berbeda); `maxDuration: 300` adalah asumsi.
