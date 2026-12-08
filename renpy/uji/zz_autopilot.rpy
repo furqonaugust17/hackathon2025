@@ -103,12 +103,21 @@ init 999 python:
             if v is not None:
                 renpy.end_interaction(v)
             return
-        i = renpy.get_screen("input")
+        i = renpy.get_screen("masuk_token")
         if i:
-            t = antre["token"].pop(0)
-            catat("INPUT", i.scope["prompt"])
+            if not st.get("tempel"):
+                # seperti pemain HP: salin token (ikut spasi dan baris baru), lalu tekan Tempel token
+                st["tempel"] = antre["token"].pop(0)
+                import pygame_sdl2.scrap as scrap
+                scrap.put(scrap.SCRAP_TEXT, (" " + st["tempel"] + "\n").encode("utf-8"))
+                catat("INPUT tempel")
+                renpy.end_interaction(("tempel", ""))
+                return
+            t, st["tempel"] = st["tempel"], None
+            isi = i.scope["isi"]
+            catat("TEMPEL", "cocok" if isi == t else "TIDAK COCOK %r" % isi)
             foto("token")
-            renpy.end_interaction(t)
+            renpy.end_interaction(("masuk", isi))
         if renpy.get_screen("tunggu_upload"):
             catat("LAYAR tunggu_upload")
             foto("tunggu")
